@@ -40,5 +40,15 @@ overrides:
   compression: '>=1.8.2'
   # Dependabot 2026-11-01: node-forge high(<= 1.4.0, 1.4.2 출시), zod high(< 4.6.6). zod 3.x 사본은 4 로 못 올려 4.x 만.
   # Dependabot 2026-11-24: node-forge medium(<= 1.4.2). 1.4.4는 출시 하루째라 1.4.3으로 고정.
-  node-forge: 1.4.3
+  # Dependabot 2026-12-20: node-forge low(<= 1.4.3), 1.4.4 는 2026-11-23 출시.
+  node-forge: 1.4.4
   'zod@4': 4.6.6
+  # Dependabot 2026-12-20 (TSLA4Tesla canary): cross-spawn critical/high, ws high, terser/semver/glob medium.
+  # 전부 같은 메이저 안의 패치다. ws/semver/glob 은 메이저가 둘씩 공존해 메이저별 선택자로 올린다(glob 7 은 대상 아님).
+  cross-spawn: 7.1.1
+  'ws@7': 7.5.14
+  'ws@8': 8.23.0
+  terser: 5.51.3
+  'semver@6': 6.3.2
+  'semver@7': 7.8.6
+  'glob@13': 13.0.7
