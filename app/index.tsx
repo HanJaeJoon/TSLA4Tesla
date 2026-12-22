@@ -6,13 +6,15 @@ import {
   TouchableOpacity,
   View,
   ScrollView,
+  AccessibilityInfo,
   ActivityIndicator,
   Alert,
-  Dimensions,
+  Keyboard,
   Platform,
   RefreshControl,
   Linking,
   useColorScheme,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Picker } from '@react-native-picker/picker';
@@ -57,8 +59,6 @@ const SNAPSHOT = marketSnapshotJson as MarketSnapshot;
 
 // 기기 지역 통화 기준 환산 표시 대상 (USD 지역이거나 통화를 모르면 null -> 환산 숨김)
 const TARGET_CURRENCY = resolveTargetCurrency(deviceCurrencyCode);
-
-const SCREEN_WIDTH = Dimensions.get('window').width;
 
 const CHART_PERIODS: ChartPeriod[] = ['1M', '6M', '1Y', '5Y'];
 const MAX_CHART_LABELS = 6;
@@ -133,6 +133,7 @@ export default function HomeScreen() {
   });
   const isDark = useColorScheme() === 'dark';
   const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
+  const { width } = useWindowDimensions();
   // UMP 동의 판정 (ensureAdsConsent 는 app/_layout.tsx 에서 1회 호출한다)
   const adsConsent = useAdsConsentResult();
   const privacyOptionsRequired = usePrivacyOptionsRequired();
@@ -331,6 +332,15 @@ export default function HomeScreen() {
     }
   };
 
+  const scrollRef = useRef<ScrollView>(null);
+  const resultY = useRef(0);
+  const scrollPending = useRef(false);
+
+  const scrollToResult = async () => {
+    const reduceMotion = await AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
+    scrollRef.current?.scrollTo({ y: Math.max(0, resultY.current - 16), animated: !reduceMotion });
+  };
+
   const calculateCars = () => {
     setError('');
     const parsed = parseStockCount(stockCount);
@@ -339,6 +349,7 @@ export default function HomeScreen() {
       setError(parsed.error);
       return;
     }
+    Keyboard.dismiss();
 
     const { totalValue, numberOfCars } = calculatePurchase(
       parsed.value,
@@ -360,6 +371,10 @@ export default function HomeScreen() {
     });
 
     fetchPriceHistory(parsed.value, selectedTrimPrice, chartPeriod);
+
+    // 결과가 이미 떠 있으면 onLayout이 다시 불리지 않으므로 저장된 위치로 바로 스크롤한다
+    if (result) scrollToResult();
+    else scrollPending.current = true;
   };
 
   // 공유 시트를 지원하는 환경에서만 공유 버튼 노출
@@ -404,8 +419,10 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.container}>
       <StatusBar style="auto" />
       <ScrollView
+        ref={scrollRef}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -424,7 +441,7 @@ export default function HomeScreen() {
 
         <View style={styles.priceInfoContainer}>
           <View style={styles.priceInfoRow}>
-            <View>
+            <View style={styles.priceInfoTexts}>
               <Text style={styles.priceInfoText}>
                 {t('currentPrice', { price: formatCurrency(stockPrice, appLocale) })}
               </Text>
@@ -464,7 +481,11 @@ export default function HomeScreen() {
           <TextInput
             style={[styles.input, error ? styles.inputError : null]}
             accessibilityLabel={t('stockCountLabel')}
-            keyboardType="numeric"
+            keyboardType="decimal-pad"
+            returnKeyType="done"
+            // 기본값은 완료 키에서 항상 키보드를 닫아, 검증 실패 시 바로 고쳐 입력할 수 없다
+            submitBehavior="submit"
+            onSubmitEditing={calculateCars}
             placeholder={t('stockCountPlaceholder')}
             placeholderTextColor={colors.faint}
             value={stockCount}
@@ -544,7 +565,15 @@ export default function HomeScreen() {
         </TouchableOpacity>
 
         {result && (
-          <View style={styles.resultContainer}>
+          <View
+            style={styles.resultContainer}
+            onLayout={(e) => {
+              resultY.current = e.nativeEvent.layout.y;
+              if (!scrollPending.current) return;
+              scrollPending.current = false;
+              scrollToResult();
+            }}
+          >
             <View style={styles.resultTitleRow}>
               <Text style={styles.resultTitle} accessibilityRole="header">
                 {t('resultTitle')}
@@ -674,7 +703,7 @@ export default function HomeScreen() {
                   <ThemedLineChart
                     labels={historyData.labels}
                     values={historyData.values}
-                    width={SCREEN_WIDTH - 80}
+                    width={width - 80}
                     yAxisSuffix={t('chartYAxisSuffix')}
                     locale={appLocale}
                     brandColor={BRAND_RED}
@@ -785,6 +814,10 @@ const makeStyles = (colors: ThemeColors, isDark: boolean) =>
       alignItems: 'center',
       width: '100%',
     },
+    priceInfoTexts: {
+      flex: 1,
+      marginRight: 12,
+    },
     priceInfoText: {
       fontSize: 18,
       fontWeight: '600',
@@ -831,7 +864,7 @@ const makeStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     input: {
       backgroundColor: colors.card,
-      height: 50,
+      minHeight: 50,
       borderColor: colors.border,
       borderWidth: 1,
       borderRadius: 8,
@@ -1006,6 +1039,8 @@ const makeStyles = (colors: ThemeColors, isDark: boolean) =>
       borderRadius: 8,
     },
     chartLoading: {
+      // 차트(220)+범례(약 25)와 높이를 맞춰, 로딩 중에도 결과 제목까지 스크롤할 수 있게 한다
+      minHeight: 245,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
