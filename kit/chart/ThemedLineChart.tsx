@@ -32,6 +32,10 @@ export function ThemedLineChart(props: {
   style?: Partial<ViewStyle>;
   /** 점을 숨긴다. 회차가 많아 점이 뭉개질 때 쓴다. */
   hideDots?: boolean;
+  /** 세로 격자선을 숨긴다. 점이 많아 격자가 빗살처럼 촘촘할 때 쓴다. */
+  hideVerticalLines?: boolean;
+  /** 곡선 보간을 끄고 직선으로 잇는다. 점이 많아 보간이 계단처럼 보일 때 쓴다. */
+  straight?: boolean;
   /**
    * 곡선 아래 면 채움을 끈다.
    *
@@ -58,6 +62,7 @@ export function ThemedLineChart(props: {
       yAxisSuffix={props.yAxisSuffix ?? ''}
       yAxisInterval={1}
       withDots={!props.hideDots}
+      withVerticalLines={!props.hideVerticalLines}
       withShadow={!props.hideFill}
       // chart-kit이 toFixed로 만든 라벨을 locale 소수 구분자 표기로 바꾼다 (de/es는 쉼표)
       formatYLabel={
@@ -73,7 +78,7 @@ export function ThemedLineChart(props: {
         propsForDots: { r: '4', strokeWidth: '2', stroke: brandColor },
         propsForBackgroundLines: { stroke: colors.chartGrid },
       }}
-      bezier
+      bezier={!props.straight}
       style={props.style}
     />
   );

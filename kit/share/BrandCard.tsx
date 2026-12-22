@@ -37,7 +37,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   footer: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.6)',
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.85)',
   },
 });

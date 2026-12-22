@@ -18,7 +18,8 @@ export const PALETTES: { light: ThemeColors; dark: ThemeColors } = {
     card: '#ffffff',
     text: '#333333',
     subtext: '#666666',
-    faint: '#999999',
+    // 흰 배경에서 텍스트 대비 4.5:1을 넘는 가장 밝은 회색 (#999999는 2.85:1이라 테두리로도 부족하다)
+    faint: '#767676',
     border: '#dddddd',
     buttonBg: '#f0f0f0',
     chartGrid: '#f0f0f0',
