@@ -49,6 +49,12 @@ const en = {
   savePermission: 'Photo access permission is required to save the image.',
   privacyOptions: 'Ad privacy settings',
   privacyPolicy: 'Privacy Policy',
+  periodA11y: {
+    '1M': '1 month',
+    '6M': '6 months',
+    '1Y': '1 year',
+    '5Y': '5 years',
+  },
   errors: {
     empty: 'Please enter your share count',
     invalid: 'Please enter a valid share count (positive number)',
@@ -101,6 +107,12 @@ const ko: typeof en = {
   savePermission: '이미지를 저장하려면 사진 접근 권한이 필요합니다.',
   privacyOptions: '광고 개인 설정',
   privacyPolicy: '개인정보처리방침',
+  periodA11y: {
+    '1M': '1개월',
+    '6M': '6개월',
+    '1Y': '1년',
+    '5Y': '5년',
+  },
   errors: {
     empty: '주식 수를 입력해주세요',
     invalid: '유효한 주식 수를 입력해주세요 (양수)',
@@ -153,6 +165,12 @@ const ja: typeof en = {
   savePermission: '画像を保存するには写真へのアクセス許可が必要です。',
   privacyOptions: '広告のプライバシー設定',
   privacyPolicy: 'プライバシーポリシー',
+  periodA11y: {
+    '1M': '1か月',
+    '6M': '6か月',
+    '1Y': '1年',
+    '5Y': '5年',
+  },
   errors: {
     empty: '株数を入力してください',
     invalid: '有効な株数を入力してください（正の数）',
@@ -207,6 +225,12 @@ const de: typeof en = {
   savePermission: 'Zum Speichern wird Zugriff auf Fotos benötigt.',
   privacyOptions: 'Datenschutz für Werbung',
   privacyPolicy: 'Datenschutzerklärung',
+  periodA11y: {
+    '1M': '1 Monat',
+    '6M': '6 Monate',
+    '1Y': '1 Jahr',
+    '5Y': '5 Jahre',
+  },
   errors: {
     empty: 'Bitte Aktienanzahl eingeben',
     invalid: 'Bitte gültige Aktienanzahl eingeben (positive Zahl)',
@@ -260,6 +284,12 @@ const es: typeof en = {
   savePermission: 'Se necesita permiso de acceso a fotos para guardar la imagen.',
   privacyOptions: 'Privacidad de anuncios',
   privacyPolicy: 'Política de privacidad',
+  periodA11y: {
+    '1M': '1 mes',
+    '6M': '6 meses',
+    '1Y': '1 año',
+    '5Y': '5 años',
+  },
   errors: {
     empty: 'Ingresa el número de acciones',
     invalid: 'Ingresa un número de acciones válido (positivo)',
@@ -312,6 +342,12 @@ const zh: typeof en = {
   savePermission: '保存图片需要照片访问权限。',
   privacyOptions: '广告隐私设置',
   privacyPolicy: '隐私政策',
+  periodA11y: {
+    '1M': '1个月',
+    '6M': '6个月',
+    '1Y': '1年',
+    '5Y': '5年',
+  },
   errors: {
     empty: '请输入股票数量',
     invalid: '请输入有效的股票数量（正数）',

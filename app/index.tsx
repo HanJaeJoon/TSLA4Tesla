@@ -12,6 +12,7 @@ import {
   Platform,
   RefreshControl,
   Linking,
+  useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Picker } from '@react-native-picker/picker';
@@ -126,10 +127,12 @@ type PriceStatus = 'loading' | 'live' | 'stale' | 'snapshot';
 
 export default function HomeScreen() {
   const colors = useThemeColors({
-    light: { bannerBg: '#fdecea' },
+    // kit 기본 faint(#999999)는 카드 위 2.85:1이라 WCAG AA(4.5:1)에 못 미친다
+    light: { bannerBg: '#fdecea', faint: '#6e6e6e' },
     dark: { bannerBg: '#3a2020' },
   });
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const isDark = useColorScheme() === 'dark';
+  const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
   // UMP 동의 판정 (ensureAdsConsent 는 app/_layout.tsx 에서 1회 호출한다)
   const adsConsent = useAdsConsentResult();
   const privacyOptionsRequired = usePrivacyOptionsRequired();
@@ -413,7 +416,9 @@ export default function HomeScreen() {
         }
       >
         <View style={styles.header}>
-          <Text style={styles.title}>TSLA4Tesla</Text>
+          <Text style={styles.title} accessibilityRole="header">
+            TSLA4Tesla
+          </Text>
           <Text style={styles.subtitle}>{t('subtitle')}</Text>
         </View>
 
@@ -431,6 +436,8 @@ export default function HomeScreen() {
               style={styles.refreshButton}
               onPress={() => fetchStockPrice(true)}
               disabled={isLoadingPrice}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isLoadingPrice, busy: isLoadingPrice }}
               accessibilityLabel={t('refreshA11y')}
             >
               {isLoadingPrice ? (
@@ -456,6 +463,7 @@ export default function HomeScreen() {
           <Text style={styles.label}>{t('stockCountLabel')}</Text>
           <TextInput
             style={[styles.input, error ? styles.inputError : null]}
+            accessibilityLabel={t('stockCountLabel')}
             keyboardType="numeric"
             placeholder={t('stockCountPlaceholder')}
             placeholderTextColor={colors.faint}
@@ -467,7 +475,15 @@ export default function HomeScreen() {
               setResult(null);
             }}
           />
-          {error ? <Text style={styles.errorText}>{t(`errors.${error}`)}</Text> : null}
+          {error ? (
+            <Text
+              style={styles.errorText}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+            >
+              {t(`errors.${error}`)}
+            </Text>
+          ) : null}
         </View>
 
         <View style={styles.inputContainer}>
@@ -519,20 +535,28 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        <TouchableOpacity style={styles.calculateButton} onPress={calculateCars}>
+        <TouchableOpacity
+          style={styles.calculateButton}
+          onPress={calculateCars}
+          accessibilityRole="button"
+        >
           <Text style={styles.calculateButtonText}>{t('calculate')}</Text>
         </TouchableOpacity>
 
         {result && (
           <View style={styles.resultContainer}>
             <View style={styles.resultTitleRow}>
-              <Text style={styles.resultTitle}>{t('resultTitle')}</Text>
+              <Text style={styles.resultTitle} accessibilityRole="header">
+                {t('resultTitle')}
+              </Text>
               <View style={styles.titleActions}>
                 {canSave && (
                   <TouchableOpacity
                     style={styles.shareButton}
                     onPress={saveResultCard}
                     disabled={isSaving}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: isSaving, busy: isSaving }}
                     accessibilityLabel={t('saveA11y')}
                   >
                     {isSaving ? (
@@ -547,6 +571,8 @@ export default function HomeScreen() {
                     style={styles.shareButton}
                     onPress={shareResultCard}
                     disabled={isSharing}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: isSharing, busy: isSharing }}
                     accessibilityLabel={t('shareA11y')}
                   >
                     {isSharing ? (
@@ -558,7 +584,7 @@ export default function HomeScreen() {
                 )}
               </View>
             </View>
-            <View style={styles.resultCard}>
+            <View style={styles.resultCard} accessible>
               <Text style={styles.resultLabel}>{t('totalValueLabel')}</Text>
               <Text style={styles.resultValue}>
                 {formatCurrency(result.totalValue, appLocale)}
@@ -569,11 +595,11 @@ export default function HomeScreen() {
                 </Text>
               )}
             </View>
-            <View style={styles.resultCard}>
+            <View style={styles.resultCard} accessible>
               <Text style={styles.resultLabel}>{t('selectedModelLabel')}</Text>
               <Text style={styles.resultValue}>{result.selectedModel}</Text>
             </View>
-            <View style={[styles.resultCard, styles.mainResultCard]}>
+            <View style={[styles.resultCard, styles.mainResultCard]} accessible>
               <Text style={[styles.resultLabel, styles.mainResultLabel]}>
                 {t('carsCountLabel')}
               </Text>
@@ -582,7 +608,7 @@ export default function HomeScreen() {
               </Text>
             </View>
 
-            <View style={styles.resultCard}>
+            <View style={styles.resultCard} accessible>
               <Text style={styles.resultLabel}>
                 {t('nextTargetLabel', { count: result.shortfall.targetCars })}
               </Text>
@@ -609,24 +635,31 @@ export default function HomeScreen() {
               <Text style={styles.chartSubtitle}>
                 {t('chartSubtitle', { model: result.selectedModel })}
               </Text>
-              <View style={styles.periodTabs}>
+              <View style={styles.periodTabs} accessibilityRole="tablist">
                 {CHART_PERIODS.map((period) => (
                   <TouchableOpacity
                     key={period}
-                    style={[
-                      styles.periodTab,
-                      chartPeriod === period && styles.periodTabActive,
-                    ]}
+                    style={styles.periodTabTouch}
                     onPress={() => changeChartPeriod(period)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: chartPeriod === period }}
+                    accessibilityLabel={t(`periodA11y.${period}`)}
                   >
-                    <Text
+                    <View
                       style={[
-                        styles.periodTabText,
-                        chartPeriod === period && styles.periodTabTextActive,
+                        styles.periodTab,
+                        chartPeriod === period && styles.periodTabActive,
                       ]}
                     >
-                      {period}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.periodTabText,
+                          chartPeriod === period && styles.periodTabTextActive,
+                        ]}
+                      >
+                        {period}
+                      </Text>
+                    </View>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -707,7 +740,7 @@ export default function HomeScreen() {
   );
 }
 
-const makeStyles = (colors: ThemeColors) =>
+const makeStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     container: {
       flex: 1,
@@ -764,9 +797,9 @@ const makeStyles = (colors: ThemeColors) =>
     },
     refreshButton: {
       backgroundColor: colors.buttonBg,
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
       justifyContent: 'center',
       alignItems: 'center',
       borderWidth: 1,
@@ -810,8 +843,9 @@ const makeStyles = (colors: ThemeColors) =>
       borderColor: BRAND_RED,
     },
     errorText: {
-      color: BRAND_RED,
-      fontSize: 12,
+      // BRAND_RED는 양쪽 테마 배경 위에서 모두 4.5:1에 못 미친다
+      color: isDark ? '#FF6B70' : '#C4161C',
+      fontSize: 13,
       marginTop: 4,
       marginLeft: 4,
     },
@@ -850,26 +884,25 @@ const makeStyles = (colors: ThemeColors) =>
     resultTitleRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
       marginBottom: 16,
     },
     resultTitle: {
+      flex: 1,
       fontSize: 24,
       fontWeight: 'bold',
       color: colors.text,
-      textAlign: 'center',
+      textAlign: 'left',
     },
     titleActions: {
-      position: 'absolute',
-      right: 0,
+      marginLeft: 8,
       flexDirection: 'row',
       gap: 8,
     },
     shareButton: {
       backgroundColor: colors.buttonBg,
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
       justifyContent: 'center',
       alignItems: 'center',
       borderWidth: 1,
@@ -912,7 +945,13 @@ const makeStyles = (colors: ThemeColors) =>
     periodTabs: {
       flexDirection: 'row',
       gap: 8,
-      marginBottom: 12,
+      marginBottom: 3,
+    },
+    periodTabTouch: {
+      minWidth: 48,
+      minHeight: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     periodTab: {
       paddingHorizontal: 14,
@@ -935,7 +974,6 @@ const makeStyles = (colors: ThemeColors) =>
       fontSize: 14,
       color: '#fff',
       marginBottom: 4,
-      opacity: 0.9,
     },
     mainResultValue: {
       fontSize: 28,
@@ -962,7 +1000,7 @@ const makeStyles = (colors: ThemeColors) =>
     chartSubtitle: {
       fontSize: 12,
       color: colors.faint,
-      marginBottom: 16,
+      marginBottom: 7,
     },
     chart: {
       borderRadius: 8,
@@ -1002,11 +1040,14 @@ const makeStyles = (colors: ThemeColors) =>
     },
     footerLinks: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       justifyContent: 'center',
-      gap: 16,
+      columnGap: 16,
     },
     privacyOptionsButton: {
+      minHeight: 48,
       alignItems: 'center',
+      justifyContent: 'center',
       paddingVertical: 8,
     },
     privacyOptionsText: {
