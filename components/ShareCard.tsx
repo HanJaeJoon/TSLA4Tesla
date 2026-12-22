@@ -167,7 +167,7 @@ export default ShareCard;
 const styles = StyleSheet.create({
   headline: {
     fontSize: 15,
-    color: 'rgba(255,255,255,0.9)',
+    color: '#fff',
     marginBottom: 4,
   },
   carsText: {
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
   model: {
     fontSize: 16,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.95)',
+    color: '#fff',
   },
   silhouette: {
     alignItems: 'center',
@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.8)',
+    color: '#fff',
   },
   detailValue: {
     fontSize: 15,
@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
   },
   nextTarget: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.8)',
+    color: '#fff',
     marginBottom: 2,
   },
   shortfall: {
