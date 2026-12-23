@@ -14,7 +14,8 @@ import re
 
 from PIL import Image, ImageDraw
 
-# app.json 의 splash.backgroundColor, android.adaptiveIcon.backgroundColor 와 같아야 한다
+# app.json 의 android.adaptiveIcon.backgroundColor, expo-splash-screen 플러그인의
+# backgroundColor 와 같아야 한다
 BRAND = (0xE8, 0x21, 0x27)
 WHITE = (0xFF, 0xFF, 0xFF)
 
@@ -149,7 +150,8 @@ def main():
     # Play 등록용 512px 아이콘은 icon.png 를 줄여서 쓴다.
     render("icon.png", 1024, 0.76, bg=BRAND)
     render("adaptive-icon.png", 1024, 0.56, safe_zone=SAFE_ZONE)
-    # Android 12 이상은 스플래시 이미지를 원으로 자른다. 원 안에 들어가는 크기로 둔다.
+    # 배경색은 app.json 의 플러그인 설정이 칠한다. imageWidth 200dp 에서 차 폭이 160dp 라
+    # Android 12 이상이 자르는 지름 192dp 원 안에 들어간다.
     render("splash.png", 1024, 0.80)
     render("favicon.png", 196, 0.88, bg=BRAND)
 
