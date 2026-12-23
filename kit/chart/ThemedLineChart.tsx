@@ -9,7 +9,11 @@ import {
   ChartSeries,
   hexToRgba,
 } from './chartDatasets';
+import { niceAxisMax } from './niceAxis';
 import { yAxisDecimalPlaces } from './yAxisDecimalPlaces';
+
+// chart-kit은 style.paddingRight를 y축 라벨 자리(플롯 시작 x좌표)로 쓴다. 아래는 그 기본값이다.
+const Y_LABEL_AREA = 64;
 
 export function ThemedLineChart(props: {
   labels: string[];
@@ -43,6 +47,10 @@ export function ThemedLineChart(props: {
    * 면이 겹쳐 곡선 색이 묻힌다. 여러 계열을 겹칠 때는 꺼야 구분이 된다.
    */
   hideFill?: boolean;
+  /** y축을 0부터 그린다. */
+  fromZero?: boolean;
+  /** y축 눈금을 0 / 50,000 / 100,000 같은 둥근 값으로 맞춘다. `fromZero`이고 값이 모두 0 이상일 때만 적용된다. */
+  roundYAxis?: boolean;
 }) {
   const { colors, brandColor, locale } = props;
   assertLegendLength(props.legend, props.extraSeries?.length ?? 0);
@@ -52,7 +60,21 @@ export function ThemedLineChart(props: {
     ...props.values,
     ...(props.extraSeries ?? []).flatMap((s) => s.values),
   ];
-  const decimalPlaces = yAxisDecimalPlaces(allValues);
+  const decimalPlaces = yAxisDecimalPlaces([...allValues, ...(props.fromZero ? [0] : [])]);
+  const axis =
+    props.roundYAxis && props.fromZero && allValues.every((value) => value >= 0)
+      ? niceAxisMax(Math.max(...allValues), 10 ** -decimalPlaces)
+      : null;
+
+  // chart-kit이 toFixed로 만든 라벨을 locale 소수 구분자 표기로 바꾼다 (de/es는 쉼표)
+  const formatYLabel = locale
+    ? (yLabel: string) => formatDecimal(Number(yLabel), locale, decimalPlaces)
+    : undefined;
+  const yMax = axis?.max ?? Math.max(...allValues);
+  const yMaxLabel = Number.isFinite(yMax) ? yMax.toFixed(decimalPlaces) : '';
+  const longestYLabel = (formatYLabel?.(yMaxLabel) ?? yMaxLabel) + (props.yAxisSuffix ?? '');
+  const yLabelArea = yLabelAreaWidth(longestYLabel, props.width);
+
   const datasets = buildChartDatasets(props.values, brandColor, props.extraSeries);
   return (
     <LineChart
@@ -61,13 +83,14 @@ export function ThemedLineChart(props: {
       height={props.height ?? 220}
       yAxisSuffix={props.yAxisSuffix ?? ''}
       yAxisInterval={1}
+      fromZero={props.fromZero}
+      // fromZero와 같이 주면 chart-kit이 축 최댓값으로 쓴다
+      fromNumber={axis?.max}
+      segments={axis?.segments}
       withDots={!props.hideDots}
       withVerticalLines={!props.hideVerticalLines}
       withShadow={!props.hideFill}
-      // chart-kit이 toFixed로 만든 라벨을 locale 소수 구분자 표기로 바꾼다 (de/es는 쉼표)
-      formatYLabel={
-        locale ? (yLabel) => formatDecimal(Number(yLabel), locale, decimalPlaces) : undefined
-      }
+      formatYLabel={formatYLabel}
       chartConfig={{
         backgroundColor: colors.card,
         backgroundGradientFrom: colors.card,
@@ -79,7 +102,18 @@ export function ThemedLineChart(props: {
         propsForBackgroundLines: { stroke: colors.chartGrid },
       }}
       bezier={!props.straight}
-      style={props.style}
+      // starter와 달리 roundYAxis일 때만 넓힌다. 이 옵션을 안 쓰는 기존 화면의 플롯 폭을 바꾸지 않기 위해서다.
+      style={
+        props.roundYAxis && yLabelArea > Y_LABEL_AREA
+          ? { paddingRight: yLabelArea, ...props.style }
+          : props.style
+      }
     />
   );
+}
+
+/** 가장 긴 y축 라벨이 잘리지 않는 라벨 자리의 폭(px). 플롯이 사라지지 않게 차트 폭의 40%까지만 넓힌다. */
+export function yLabelAreaWidth(longestLabel: string, chartWidth: number): number {
+  // fontSize 12 기준 글자당 약 7px, 라벨과 플롯 사이 간격(12)을 포함한 여유 16px
+  return Math.max(Y_LABEL_AREA, Math.min(longestLabel.length * 7 + 16, chartWidth * 0.4));
 }
