@@ -11,12 +11,16 @@ Expo SDK 57 / expo-router / TypeScript strict, AdMob 배너 수익형. Play 프�
 
 ## 구조
 
-- `app/` - expo-router 화면. `app/index.tsx` 가 사실상 앱 전체(약 950줄)다.
+- `app/` - expo-router 화면. `app/index.tsx` 가 사실상 앱 전체(약 1050줄)다.
   차량 모델/트림 가격표(`TESLA_VEHICLES`), 광고 단위 ID, Yahoo Finance 조회가 여기 있다
 - `lib/` - 앱 도메인 로직. `calculator.ts`(순수 계산), `snapshot.ts`(번들 fallback 데이터
   해석), `i18n/`, `preferences.ts`, `share-card.ts`
 - `kit/` - 앱 도메인과 무관한 재사용 모듈 (`microapp-starter` 와 공유). 규칙은
   `kit/README.md`
+- `lib/theme.ts` - 디자인 토큰(색 역할, 간격, 모서리, 타입, 모션). 화면과 컴포넌트는
+  hex나 크기 숫자를 직접 쓰지 않고 여기서 가져온다
+- `components/ResultHero.tsx` - 화면 맨 위 결과 카드(빈 상태 포함)
+- `components/VehicleSilhouette.tsx` - 차량 실루엣. 결과 카드와 공유 카드가 같이 쓴다
 - `components/ShareCard.tsx` - 공유 카드 본문
 - `assets/data/market-snapshot.json` - 오프라인 fallback 데이터.
   손으로 고치지 말고 `node scripts/update-market-snapshot.js` 로 갱신한다
