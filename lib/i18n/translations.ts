@@ -5,7 +5,8 @@ export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 
 const en = {
   subtitle: 'How many Teslas can your TSLA shares buy?',
-  currentPrice: 'Current TSLA price: {{price}}',
+  emptyHint: 'Enter your share count to see the result instantly',
+  currentPriceLabel: 'Current TSLA price',
   asOf: 'As of {{time}}',
   refreshA11y: 'Refresh stock price',
   fallbackSnapshot: 'Live quote failed - using saved data from {{time}}',
@@ -14,11 +15,7 @@ const en = {
   stockCountPlaceholder: 'e.g. 100',
   vehicleModelLabel: 'Vehicle model',
   trimLabel: 'Trim',
-  calculate: 'Calculate',
-  resultTitle: 'Results',
   totalValueLabel: 'Total stock value',
-  selectedModelLabel: 'Selected model',
-  carsCountLabel: 'Cars you can buy',
   carsCount: '{{n}} cars',
   nextTargetLabel: {
     one: 'Next goal: {{count}} car',
@@ -63,7 +60,8 @@ const en = {
 
 const ko: typeof en = {
   subtitle: 'Tesla 주식으로 차량 구매 계산기',
-  currentPrice: '현재 TSLA 주가: {{price}}',
+  emptyHint: '보유 주식 수를 입력하면 바로 계산됩니다',
+  currentPriceLabel: '현재 TSLA 주가',
   asOf: '{{time}} 기준',
   refreshA11y: '주가 새로고침',
   fallbackSnapshot: '실시간 조회 실패 - {{time}} 기준 저장 데이터 사용 중',
@@ -72,11 +70,7 @@ const ko: typeof en = {
   stockCountPlaceholder: '예: 100',
   vehicleModelLabel: '차량 모델 선택',
   trimLabel: '트림 선택',
-  calculate: '계산하기',
-  resultTitle: '계산 결과',
   totalValueLabel: '주식 총 가치',
-  selectedModelLabel: '선택한 모델',
-  carsCountLabel: '구매 가능 대수',
   carsCount: '{{n}} 대',
   nextTargetLabel: {
     one: '다음 목표: {{count}}대까지',
@@ -121,7 +115,8 @@ const ko: typeof en = {
 
 const ja: typeof en = {
   subtitle: 'Tesla株で何台買える？計算機',
-  currentPrice: '現在のTSLA株価: {{price}}',
+  emptyHint: '保有株数を入力するとすぐに計算されます',
+  currentPriceLabel: '現在のTSLA株価',
   asOf: '{{time}} 時点',
   refreshA11y: '株価を更新',
   fallbackSnapshot: 'リアルタイム取得失敗 - {{time}} 時点の保存データを使用中',
@@ -130,11 +125,7 @@ const ja: typeof en = {
   stockCountPlaceholder: '例: 100',
   vehicleModelLabel: '車両モデルを選択',
   trimLabel: 'トリムを選択',
-  calculate: '計算する',
-  resultTitle: '計算結果',
   totalValueLabel: '株式の総額',
-  selectedModelLabel: '選択したモデル',
-  carsCountLabel: '購入可能台数',
   carsCount: '{{n}} 台',
   nextTargetLabel: {
     one: '次の目標: {{count}}台まで',
@@ -179,7 +170,8 @@ const ja: typeof en = {
 
 const de: typeof en = {
   subtitle: 'Wie viele Teslas kannst du mit deinen TSLA-Aktien kaufen?',
-  currentPrice: 'Aktueller TSLA-Kurs: {{price}}',
+  emptyHint: 'Gib deine Aktienanzahl ein, um das Ergebnis sofort zu sehen',
+  currentPriceLabel: 'Aktueller TSLA-Kurs',
   asOf: 'Stand: {{time}}',
   refreshA11y: 'Kurs aktualisieren',
   fallbackSnapshot: 'Live-Abruf fehlgeschlagen - gespeicherte Daten vom {{time}}',
@@ -188,11 +180,7 @@ const de: typeof en = {
   stockCountPlaceholder: 'z. B. 100',
   vehicleModelLabel: 'Fahrzeugmodell',
   trimLabel: 'Ausstattung',
-  calculate: 'Berechnen',
-  resultTitle: 'Ergebnis',
   totalValueLabel: 'Gesamtwert der Aktien',
-  selectedModelLabel: 'Gewähltes Modell',
-  carsCountLabel: 'Kaufbare Fahrzeuge',
   carsCount: '{{n}} Fahrzeuge',
   nextTargetLabel: {
     one: 'Nächstes Ziel: {{count}} Fahrzeug',
@@ -239,7 +227,8 @@ const de: typeof en = {
 
 const es: typeof en = {
   subtitle: '¿Cuántos Tesla puedes comprar con tus acciones de TSLA?',
-  currentPrice: 'Precio actual de TSLA: {{price}}',
+  emptyHint: 'Introduce tus acciones para ver el resultado al instante',
+  currentPriceLabel: 'Precio actual de TSLA',
   asOf: 'Actualizado: {{time}}',
   refreshA11y: 'Actualizar precio',
   fallbackSnapshot: 'Falló la consulta en vivo - usando datos guardados de {{time}}',
@@ -248,11 +237,7 @@ const es: typeof en = {
   stockCountPlaceholder: 'ej. 100',
   vehicleModelLabel: 'Modelo de vehículo',
   trimLabel: 'Versión',
-  calculate: 'Calcular',
-  resultTitle: 'Resultado',
   totalValueLabel: 'Valor total de las acciones',
-  selectedModelLabel: 'Modelo seleccionado',
-  carsCountLabel: 'Autos que puedes comprar',
   carsCount: '{{n}} autos',
   nextTargetLabel: {
     one: 'Próxima meta: {{count}} auto',
@@ -298,7 +283,8 @@ const es: typeof en = {
 
 const zh: typeof en = {
   subtitle: '你的特斯拉股票能买几辆车？',
-  currentPrice: '当前TSLA股价：{{price}}',
+  emptyHint: '输入持股数量即可立即计算',
+  currentPriceLabel: '当前TSLA股价',
   asOf: '更新于 {{time}}',
   refreshA11y: '刷新股价',
   fallbackSnapshot: '实时获取失败 - 正在使用 {{time}} 的保存数据',
@@ -307,11 +293,7 @@ const zh: typeof en = {
   stockCountPlaceholder: '例如：100',
   vehicleModelLabel: '选择车型',
   trimLabel: '选择版本',
-  calculate: '计算',
-  resultTitle: '计算结果',
   totalValueLabel: '股票总价值',
-  selectedModelLabel: '所选车型',
-  carsCountLabel: '可购买数量',
   carsCount: '{{n}} 辆',
   nextTargetLabel: {
     one: '下一个目标：{{count}}辆',

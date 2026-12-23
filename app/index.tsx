@@ -3,21 +3,24 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
+  Pressable,
   View,
   ScrollView,
-  AccessibilityInfo,
   ActivityIndicator,
   Alert,
   Keyboard,
   Platform,
   RefreshControl,
   Linking,
-  useColorScheme,
   useWindowDimensions,
 } from 'react-native';
+import Animated, {
+  cubicBezier,
+  FadeIn,
+  FadeOut,
+  useReducedMotion,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Picker } from '@react-native-picker/picker';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -27,13 +30,22 @@ import {
   shortfallToNextCar,
   getPeriodConfig,
   ChartPeriod,
-  StockCountError,
 } from '../lib/calculator';
 import { resolveTargetCurrency, formatCurrency, formatDecimal } from '../kit/currency';
-import { formatApproxConverted } from '../lib/currency';
+import { formatApproxConverted, formatUsdWhole } from '../lib/currency';
 import { t, appLocale, deviceCurrencyCode } from '../lib/i18n';
 import { saveInputs, loadInputs } from '../lib/preferences';
-import { useThemeColors, ThemeColors } from '../kit/theme';
+import {
+  AppColors,
+  MAX_CONTENT_WIDTH,
+  motion,
+  radius,
+  spacing,
+  tabular,
+  TOUCH_TARGET,
+  type,
+  useAppColors,
+} from '../lib/theme';
 import { ThemedLineChart } from '../kit/chart/ThemedLineChart';
 import {
   captureCard,
@@ -50,8 +62,14 @@ import {
   usePrivacyOptionsRequired,
 } from '../kit/ads/consent';
 import ShareCard from '../components/ShareCard';
+import { ResultHero } from '../components/ResultHero';
 import { shareFileName } from '../lib/share-card';
-import { getSnapshotSeries, getSnapshotRate, MarketSnapshot } from '../lib/snapshot';
+import {
+  getSnapshotSeries,
+  getSnapshotRate,
+  MarketSnapshot,
+  SnapshotHistory,
+} from '../lib/snapshot';
 import marketSnapshotJson from '../assets/data/market-snapshot.json';
 
 // 릴리스 시점에 scripts/update-market-snapshot.js로 갱신되는 오프라인 fallback 데이터
@@ -62,9 +80,19 @@ const TARGET_CURRENCY = resolveTargetCurrency(deviceCurrencyCode);
 
 const CHART_PERIODS: ChartPeriod[] = ['1M', '6M', '1Y', '5Y'];
 const MAX_CHART_LABELS = 6;
+// 점이 이보다 많으면 서로 붙어 뭉개지므로 선만 그린다
+const MAX_CHART_DOTS = 15;
+const CHART_HEIGHT = 220;
 const FETCH_TIMEOUT_MS = 10000;
 
-const BRAND_RED = '#E82127';
+// 현재 언어의 소수 구분자 ("1.1" 또는 "1,1"의 가운데 글자)
+const DECIMAL_SEPARATOR = formatDecimal(1.1, appLocale, 1).charAt(1);
+
+// "{{n}} 대"를 숫자 앞뒤의 단위로 나눈다
+const [CARS_PREFIX, CARS_SUFFIX] = t('carsCount', { n: '|' }).split('|');
+
+const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
+
 const BANNER_AD_UNIT_ID = 'ca-app-pub-2903995158289675/6341864832';
 const PRIVACY_POLICY_URL = 'https://jjester.tistory.com/175';
 
@@ -96,6 +124,9 @@ const TESLA_VEHICLES = {
   ],
 };
 
+type Vehicle = keyof typeof TESLA_VEHICLES;
+const VEHICLES = Object.keys(TESLA_VEHICLES) as Vehicle[];
+
 const formatDateTime = (d: Date) => {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -126,20 +157,19 @@ const fetchJsonWithTimeout = async (url: string) => {
 type PriceStatus = 'loading' | 'live' | 'stale' | 'snapshot';
 
 export default function HomeScreen() {
-  const colors = useThemeColors({
-    // kit 기본 faint(#999999)는 카드 위 2.85:1이라 WCAG AA(4.5:1)에 못 미친다
-    light: { bannerBg: '#fdecea', faint: '#6e6e6e' },
-    dark: { bannerBg: '#3a2020' },
-  });
-  const isDark = useColorScheme() === 'dark';
-  const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
+  const colors = useAppColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const reduceMotion = useReducedMotion();
   const { width } = useWindowDimensions();
+  // 화면 여백과 카드 여백을 뺀 카드 안쪽 폭
+  const cardInnerWidth = Math.min(width, MAX_CONTENT_WIDTH) - spacing.lg * 4;
+  const chipWidth = Math.floor((cardInnerWidth - spacing.sm * 2) / 3);
   // UMP 동의 판정 (ensureAdsConsent 는 app/_layout.tsx 에서 1회 호출한다)
   const adsConsent = useAdsConsentResult();
   const privacyOptionsRequired = usePrivacyOptionsRequired();
 
   const [stockCount, setStockCount] = useState('');
-  const [selectedVehicle, setSelectedVehicle] = useState<keyof typeof TESLA_VEHICLES>('Model 3');
+  const [selectedVehicle, setSelectedVehicle] = useState<Vehicle>('Model 3');
   const [selectedTrimPrice, setSelectedTrimPrice] = useState(TESLA_VEHICLES['Model 3'][0].value);
   const [stockPrice, setStockPrice] = useState(SNAPSHOT.price);
   const [isLoadingPrice, setIsLoadingPrice] = useState(false);
@@ -151,25 +181,36 @@ export default function HomeScreen() {
   );
   const [chartPeriod, setChartPeriod] = useState<ChartPeriod>('1Y');
   const [hydrated, setHydrated] = useState(false);
-  const [result, setResult] = useState<{
-    numberOfCars: number;
-    totalValue: number;
-    selectedModel: string;
-    vehicle: keyof typeof TESLA_VEHICLES;
-    stockCountNum: number;
-    vehiclePrice: number;
-    shortfall: { targetCars: number; neededValue: number; neededShares: number };
-  } | null>(null);
-  const [error, setError] = useState<StockCountError | ''>('');
-  const [historyData, setHistoryData] = useState<{
-    labels: string[];
-    values: number[];
-  } | null>(null);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  // 완료 키를 눌렀는지. 입력이 바뀌면 해제한다
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  // 기간별 원시 히스토리. 'fallback'은 조회 실패로 번들 스냅샷을 쓰는 중이라는 뜻이다
+  const [history, setHistory] = useState<
+    Partial<Record<ChartPeriod, SnapshotHistory | 'fallback'>>
+  >({});
+  const [isNumberCovered, setIsNumberCovered] = useState(false);
+  const heroY = useRef(0);
+  const numberMiddle = useRef(0);
+
+  // 결과는 입력과 시세에서 바로 파생한다 (시세가 갱신되면 결과도 따라온다)
+  const parsed = useMemo(() => parseStockCount(stockCount, DECIMAL_SEPARATOR), [stockCount]);
+  const result = useMemo(() => {
+    if (!parsed.ok) return null;
+    const trim =
+      TESLA_VEHICLES[selectedVehicle].find((v) => v.value === selectedTrimPrice)?.label ?? '';
+    return {
+      ...calculatePurchase(parsed.value, stockPrice, selectedTrimPrice),
+      trim,
+      selectedModel: `${selectedVehicle} ${trim}`,
+      stockCountNum: parsed.value,
+      shortfall: shortfallToNextCar(parsed.value, stockPrice, selectedTrimPrice),
+    };
+  }, [parsed, stockPrice, selectedVehicle, selectedTrimPrice]);
+  // "0.5"를 치는 도중의 "0"을 오류로 알리지 않는다. 빈 입력은 완료 키를 눌렀을 때만 알린다.
+  const showError = isSubmitted || (stockCount.trim() !== '' && !isInputFocused);
+  const error = !parsed.ok && showError ? parsed.error : null;
 
   const priceFetchInFlight = useRef(false);
-  // fetch 콜백에서 직전 가격과 비교하기 위한 미러 (useCallback([]) 클로저의 stockPrice 는 stale)
-  const stockPriceRef = useRef(SNAPSHOT.price);
 
   // 실시간 주가 가져오기. 수동 새로고침일 때만 실패 Alert 표시
   const fetchStockPrice = useCallback(async (alertOnError: boolean) => {
@@ -185,9 +226,6 @@ export default function HomeScreen() {
       if (!currentPrice) {
         throw new Error('가격 정보를 가져올 수 없습니다');
       }
-      // 시세가 실제로 바뀌면 이전 계산 결과는 더 이상 유효하지 않으므로 결과 섹션을 숨긴다
-      if (currentPrice !== stockPriceRef.current) setResult(null);
-      stockPriceRef.current = currentPrice;
       setStockPrice(currentPrice);
       setPriceStatus('live');
       setLastUpdated(formatDateTime(new Date()));
@@ -240,7 +278,7 @@ export default function HomeScreen() {
   useEffect(() => {
     (async () => {
       const saved = await loadInputs();
-      const vehicle = saved?.vehicle as keyof typeof TESLA_VEHICLES | undefined;
+      const vehicle = saved?.vehicle as Vehicle | undefined;
       if (saved && vehicle && TESLA_VEHICLES[vehicle]) {
         setStockCount(saved.stockCount);
         setSelectedVehicle(vehicle);
@@ -259,122 +297,81 @@ export default function HomeScreen() {
     saveInputs({ stockCount, vehicle: selectedVehicle, trimPrice: selectedTrimPrice });
   }, [hydrated, stockCount, selectedVehicle, selectedTrimPrice]);
 
+  const historyInFlight = useRef(new Set<ChartPeriod>());
+
+  // 기간별 원시 데이터를 1회만 조회한다. 기간별로 저장하므로 늦게 도착한 응답이
+  // 다른 기간의 화면을 덮지 않는다.
+  const fetchPriceHistory = useCallback(async (period: ChartPeriod) => {
+    if (historyInFlight.current.has(period)) return;
+    historyInFlight.current.add(period);
+    let raw: SnapshotHistory | 'fallback';
+    try {
+      const { range, interval } = getPeriodConfig(period, appLocale);
+      const data = await fetchJsonWithTimeout(
+        `https://query1.finance.yahoo.com/v8/finance/chart/TSLA?interval=${interval}&range=${range}`
+      );
+      const chartResult = data?.chart?.result?.[0];
+      if (!chartResult) throw new Error('데이터 없음');
+      raw = {
+        timestamps: chartResult.timestamps ?? chartResult.timestamp ?? [],
+        closes: chartResult.indicators?.quote?.[0]?.close ?? [],
+      };
+    } catch {
+      raw = 'fallback';
+    }
+    historyInFlight.current.delete(period);
+    setHistory((prev) => ({ ...prev, [period]: raw }));
+  }, []);
+
+  const rawHistory = history[chartPeriod];
+  const needsHistory = result !== null && rawHistory === undefined;
+  useEffect(() => {
+    if (needsHistory) void fetchPriceHistory(chartPeriod);
+  }, [needsHistory, chartPeriod, fetchPriceHistory]);
+
+  // 조회에 실패해 스냅샷으로 채운 기간을 버린다. 보고 있는 기간은 위 이펙트가 다시 조회한다.
+  const discardFallbackHistory = useCallback(() => {
+    setHistory(
+      (prev) =>
+        Object.fromEntries(
+          Object.entries(prev).filter(([, raw]) => raw !== 'fallback')
+        ) as typeof prev
+    );
+  }, []);
+
+  const stockCountNum = result?.stockCountNum;
+  const historyData = useMemo(() => {
+    if (!rawHistory || stockCountNum === undefined) return null;
+    // 조회 실패 시 번들 스냅샷 데이터로 대체 (그래도 없으면 안내 문구 표시)
+    const series =
+      rawHistory === 'fallback'
+        ? getSnapshotSeries(SNAPSHOT, chartPeriod, stockCountNum, selectedTrimPrice, appLocale)
+        : buildHistorySeries(
+            rawHistory.timestamps,
+            rawHistory.closes,
+            stockCountNum,
+            selectedTrimPrice,
+            getPeriodConfig(chartPeriod, appLocale).formatLabel
+          );
+    if (!series || series.values.length < 2) return null;
+    return { labels: decimateLabels(series.labels, MAX_CHART_LABELS), values: series.values };
+  }, [rawHistory, chartPeriod, stockCountNum, selectedTrimPrice]);
+
   const onPullToRefresh = useCallback(async () => {
     setIsRefreshing(true);
+    discardFallbackHistory();
     await Promise.all([fetchStockPrice(false), fetchExchangeRate()]);
     setIsRefreshing(false);
-  }, [fetchStockPrice, fetchExchangeRate]);
+  }, [discardFallbackHistory, fetchStockPrice, fetchExchangeRate]);
 
-  const historyRequestId = useRef(0);
-  const historyCache = useRef(
-    new Map<ChartPeriod, { timestamps: number[]; closes: (number | null)[] }>()
-  );
-
-  const fetchPriceHistory = async (
-    stockCountNumber: number,
-    vehiclePrice: number,
-    period: ChartPeriod
-  ) => {
-    // 탭을 빠르게 전환할 때 늦게 도착한 이전 기간 응답이 화면을 덮지 않도록 최신 요청만 반영
-    const requestId = ++historyRequestId.current;
-    setIsLoadingHistory(true);
-    setHistoryData(null);
-
-    const applySeries = (series: { labels: string[]; values: number[] }) => {
-      if (requestId !== historyRequestId.current) return;
-      setHistoryData({
-        labels: decimateLabels(series.labels, MAX_CHART_LABELS),
-        values: series.values,
-      });
-    };
-
-    try {
-      const { range, interval, formatLabel } = getPeriodConfig(period, appLocale);
-
-      let raw = historyCache.current.get(period);
-      if (!raw) {
-        const data = await fetchJsonWithTimeout(
-          `https://query1.finance.yahoo.com/v8/finance/chart/TSLA?interval=${interval}&range=${range}`
-        );
-        const chartResult = data?.chart?.result?.[0];
-        if (!chartResult) throw new Error('데이터 없음');
-        raw = {
-          timestamps: chartResult.timestamps ?? chartResult.timestamp ?? [],
-          closes: chartResult.indicators?.quote?.[0]?.close ?? [],
-        };
-        historyCache.current.set(period, raw);
-      }
-
-      applySeries(
-        buildHistorySeries(raw.timestamps, raw.closes, stockCountNumber, vehiclePrice, formatLabel)
-      );
-    } catch {
-      // 조회 실패 시 번들 스냅샷 데이터로 대체 (그래도 없으면 안내 문구 표시)
-      const fallback = getSnapshotSeries(
-        SNAPSHOT,
-        period,
-        stockCountNumber,
-        vehiclePrice,
-        appLocale
-      );
-      if (fallback) applySeries(fallback);
-    } finally {
-      if (requestId === historyRequestId.current) {
-        setIsLoadingHistory(false);
-      }
-    }
-  };
-
-  const changeChartPeriod = (period: ChartPeriod) => {
-    setChartPeriod(period);
-    if (result) {
-      fetchPriceHistory(result.stockCountNum, result.vehiclePrice, period);
-    }
-  };
-
-  const scrollRef = useRef<ScrollView>(null);
-  const resultY = useRef(0);
-  const scrollPending = useRef(false);
-
-  const scrollToResult = async () => {
-    const reduceMotion = await AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
-    scrollRef.current?.scrollTo({ y: Math.max(0, resultY.current - 16), animated: !reduceMotion });
-  };
-
-  const calculateCars = () => {
-    setError('');
-    const parsed = parseStockCount(stockCount);
-
-    if (!parsed.ok) {
-      setError(parsed.error);
-      return;
-    }
+  const selectVehicle = (vehicle: Vehicle) => {
     Keyboard.dismiss();
-
-    const { totalValue, numberOfCars } = calculatePurchase(
-      parsed.value,
-      stockPrice,
-      selectedTrimPrice
-    );
-    const selectedTrim = TESLA_VEHICLES[selectedVehicle].find(
-      (v) => v.value === selectedTrimPrice
-    )?.label || '';
-
-    setResult({
-      numberOfCars,
-      totalValue,
-      selectedModel: `${selectedVehicle} ${selectedTrim}`,
-      vehicle: selectedVehicle,
-      stockCountNum: parsed.value,
-      vehiclePrice: selectedTrimPrice,
-      shortfall: shortfallToNextCar(parsed.value, stockPrice, selectedTrimPrice),
-    });
-
-    fetchPriceHistory(parsed.value, selectedTrimPrice, chartPeriod);
-
-    // 결과가 이미 떠 있으면 onLayout이 다시 불리지 않으므로 저장된 위치로 바로 스크롤한다
-    if (result) scrollToResult();
-    else scrollPending.current = true;
+    setSelectedVehicle(vehicle);
+    // 새 차량에 현재 트림 가격이 없으면 첫 번째 트림으로 이동
+    const trims = TESLA_VEHICLES[vehicle];
+    if (!trims.some((t) => t.value === selectedTrimPrice)) {
+      setSelectedTrimPrice(trims[0].value);
+    }
   };
 
   // 공유 시트를 지원하는 환경에서만 공유 버튼 노출
@@ -415,361 +412,424 @@ export default function HomeScreen() {
     }
   };
 
+  const carsNumber = result ? formatDecimal(result.numberOfCars, appLocale, 2) : '';
+  const carsText = `${CARS_PREFIX}${carsNumber}${CARS_SUFFIX}`;
+  const convert = (usd: number) =>
+    TARGET_CURRENCY && usdRate != null
+      ? formatApproxConverted(usd, usdRate, TARGET_CURRENCY, appLocale)
+      : null;
+  // 다음 1대까지의 진척 (1.12대면 0.12)
+  const progress = result ? result.numberOfCars - Math.floor(result.numberOfCars) : 0;
+  const nextTargetText = result
+    ? t('nextTargetLabel', { count: result.shortfall.targetCars })
+    : '';
+  const shortfallText = result
+    ? t('shortfall', {
+        shares: formatDecimal(result.shortfall.neededShares, appLocale, 1),
+        value: formatCurrency(result.shortfall.neededValue, appLocale),
+      })
+    : '';
+  const shortfallConverted = result && convert(result.shortfall.neededValue);
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="auto" />
       <ScrollView
-        ref={scrollRef}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
+        stickyHeaderIndices={[0]}
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={(e) =>
+          // 상단 바가 본문 위를 덮으므로, 본문 기준 위치가 곧 가려지는 스크롤 위치다
+          setIsNumberCovered(
+            e.nativeEvent.contentOffset.y >= heroY.current + numberMiddle.current
+          )
+        }
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={onPullToRefresh}
-            tintColor={BRAND_RED}
-            colors={[BRAND_RED]}
+            tintColor={colors.brand}
+            colors={[colors.brand]}
           />
         }
       >
         <View style={styles.header}>
-          <Text style={styles.title} accessibilityRole="header">
+          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={1.3}>
             TSLA4Tesla
           </Text>
-          <Text style={styles.subtitle}>{t('subtitle')}</Text>
-        </View>
-
-        <View style={styles.priceInfoContainer}>
-          <View style={styles.priceInfoRow}>
-            <View style={styles.priceInfoTexts}>
-              <Text style={styles.priceInfoText}>
-                {t('currentPrice', { price: formatCurrency(stockPrice, appLocale) })}
-              </Text>
-              <Text style={styles.priceInfoSubtext}>
-                {t('asOf', { time: lastUpdated })}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={styles.refreshButton}
-              onPress={() => fetchStockPrice(true)}
-              disabled={isLoadingPrice}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: isLoadingPrice, busy: isLoadingPrice }}
-              accessibilityLabel={t('refreshA11y')}
+          {result && isNumberCovered && (
+            <Animated.View
+              style={styles.summaryPill}
+              entering={FadeIn.duration(motion.fast)}
+              exiting={FadeOut.duration(motion.fast)}
+              // 히어로와 같은 내용이라 화면 낭독기에는 숨긴다
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
             >
-              {isLoadingPrice ? (
-                <ActivityIndicator size="small" color={BRAND_RED} />
-              ) : (
-                <Ionicons name="refresh" size={22} color={BRAND_RED} />
-              )}
-            </TouchableOpacity>
-          </View>
-          {(priceStatus === 'snapshot' || priceStatus === 'stale') && (
-            <View style={styles.fallbackBanner}>
-              <Ionicons name="information-circle-outline" size={16} color={BRAND_RED} />
-              <Text style={styles.fallbackBannerText}>
-                {priceStatus === 'snapshot'
-                  ? t('fallbackSnapshot', { time: SNAPSHOT.updatedAt })
-                  : t('fallbackStale', { time: lastUpdated })}
+              <Text style={styles.summaryText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                {carsText}
               </Text>
-            </View>
+            </Animated.View>
           )}
         </View>
 
-        <View style={styles.inputContainer}>
-          <Text style={styles.label}>{t('stockCountLabel')}</Text>
-          <TextInput
-            style={[styles.input, error ? styles.inputError : null]}
-            accessibilityLabel={t('stockCountLabel')}
-            keyboardType="decimal-pad"
-            returnKeyType="done"
-            // 기본값은 완료 키에서 항상 키보드를 닫아, 검증 실패 시 바로 고쳐 입력할 수 없다
-            submitBehavior="submit"
-            onSubmitEditing={calculateCars}
-            placeholder={t('stockCountPlaceholder')}
-            placeholderTextColor={colors.faint}
-            value={stockCount}
-            onChangeText={(text) => {
-              setStockCount(text);
-              setError('');
-              // 입력이 바뀌면 이전 계산 결과는 더 이상 유효하지 않으므로 결과 섹션을 숨긴다
-              setResult(null);
+        <View style={styles.body}>
+          <ResultHero
+            vehicle={selectedVehicle}
+            result={
+              result && {
+                headline: t('shareHeadline', { count: result.stockCountNum }),
+                carsNumber,
+                carsPrefix: CARS_PREFIX,
+                carsSuffix: CARS_SUFFIX,
+                trim: result.trim,
+                totalValueLabel: t('totalValueLabel'),
+                totalValueText: formatCurrency(result.totalValue, appLocale),
+                convertedText: convert(result.totalValue),
+              }
+            }
+            emptyTitle={t('subtitle')}
+            emptyHint={t('emptyHint')}
+            ready={hydrated}
+            actions={[
+              canSave && {
+                icon: 'download-outline',
+                label: t('saveA11y'),
+                busy: isSaving,
+                onPress: saveResultCard,
+              },
+              canShare && {
+                icon: 'share-social-outline',
+                label: t('shareA11y'),
+                busy: isSharing,
+                onPress: shareResultCard,
+              },
+            ]}
+            onLayout={(e) => {
+              heroY.current = e.nativeEvent.layout.y;
+            }}
+            onNumberLayout={(e) => {
+              const { y, height } = e.nativeEvent.layout;
+              numberMiddle.current = y + height / 2;
             }}
           />
-          {error ? (
-            <Text
-              style={styles.errorText}
-              accessibilityRole="alert"
-              accessibilityLiveRegion="polite"
-            >
-              {t(`errors.${error}`)}
-            </Text>
-          ) : null}
-        </View>
 
-        <View style={styles.inputContainer}>
-          <Text style={styles.label}>{t('vehicleModelLabel')}</Text>
-          <View style={styles.pickerContainer}>
-            <Picker
-              selectedValue={selectedVehicle}
-              onValueChange={(itemValue: keyof typeof TESLA_VEHICLES) => {
-                // 실제 값이 바뀔 때만 결과를 초기화 (같은 항목 재선택은 유지)
-                if (itemValue !== selectedVehicle) setResult(null);
-                setSelectedVehicle(itemValue);
-                // 새 차량에 현재 트림 가격이 없으면 첫 번째 트림으로 이동
-                const trims = TESLA_VEHICLES[itemValue];
-                if (!trims.some((t) => t.value === selectedTrimPrice)) {
-                  setSelectedTrimPrice(trims[0].value);
-                }
-              }}
-              style={styles.picker}
-              dropdownIconColor={colors.subtext}
-            >
-              {Object.keys(TESLA_VEHICLES).map((vehicle) => (
-                <Picker.Item key={vehicle} label={vehicle} value={vehicle} />
-              ))}
-            </Picker>
-          </View>
-        </View>
+          <View style={[styles.card, styles.inputCard]}>
+            <View>
+              <View style={styles.priceRow}>
+                <View style={styles.priceTexts} accessible>
+                  <Text style={styles.priceLabel}>{t('currentPriceLabel')}</Text>
+                  <Text style={styles.price}>{formatCurrency(stockPrice, appLocale)}</Text>
+                  <Text style={styles.asOf}>{t('asOf', { time: lastUpdated })}</Text>
+                </View>
+                <Pressable
+                  style={({ pressed }) => [styles.refreshButton, pressed && styles.pressed]}
+                  android_ripple={{ color: colors.border }}
+                  onPress={() => {
+                    discardFallbackHistory();
+                    fetchStockPrice(true);
+                  }}
+                  disabled={isLoadingPrice}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: isLoadingPrice, busy: isLoadingPrice }}
+                  accessibilityLabel={t('refreshA11y')}
+                >
+                  {isLoadingPrice ? (
+                    <ActivityIndicator size="small" color={colors.brand} />
+                  ) : (
+                    <Ionicons name="refresh" size={22} color={colors.brand} />
+                  )}
+                </Pressable>
+              </View>
+              {(priceStatus === 'snapshot' || priceStatus === 'stale') && (
+                <View style={styles.fallbackBanner} accessible>
+                  <Ionicons name="information-circle-outline" size={16} color={colors.brandText} />
+                  <Text style={styles.fallbackBannerText}>
+                    {priceStatus === 'snapshot'
+                      ? t('fallbackSnapshot', { time: SNAPSHOT.updatedAt })
+                      : t('fallbackStale', { time: lastUpdated })}
+                  </Text>
+                </View>
+              )}
+            </View>
 
-        <View style={styles.inputContainer}>
-          <Text style={styles.label}>{t('trimLabel')}</Text>
-          <View style={styles.pickerContainer}>
-            <Picker
-              selectedValue={selectedTrimPrice}
-              onValueChange={(itemValue: number) => {
-                // 실제 값이 바뀔 때만 결과를 초기화 (같은 항목 재선택은 유지)
-                if (itemValue !== selectedTrimPrice) setResult(null);
-                setSelectedTrimPrice(itemValue);
-              }}
-              style={styles.picker}
-              dropdownIconColor={colors.subtext}
-            >
-              {TESLA_VEHICLES[selectedVehicle].map((variant) => (
-                <Picker.Item
-                  key={variant.value}
-                  label={`${variant.label} - ${formatCurrency(variant.value, appLocale)}`}
-                  value={variant.value}
-                />
-              ))}
-            </Picker>
-          </View>
-        </View>
+            <View style={styles.divider} />
 
-        <TouchableOpacity
-          style={styles.calculateButton}
-          onPress={calculateCars}
-          accessibilityRole="button"
-        >
-          <Text style={styles.calculateButtonText}>{t('calculate')}</Text>
-        </TouchableOpacity>
+            <View style={styles.field}>
+              <Text style={styles.label}>{t('stockCountLabel')}</Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  stockCount === '' && styles.inputEmpty,
+                  (isInputFocused || error) && styles.inputActive,
+                  error && styles.inputError,
+                ]}
+                accessibilityLabel={t('stockCountLabel')}
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+                selectTextOnFocus
+                onFocus={() => setIsInputFocused(true)}
+                onBlur={() => setIsInputFocused(false)}
+                onSubmitEditing={() => setIsSubmitted(true)}
+                placeholder={t('stockCountPlaceholder')}
+                placeholderTextColor={colors.faint}
+                value={stockCount}
+                onChangeText={(text) => {
+                  setStockCount(text);
+                  setIsSubmitted(false);
+                }}
+              />
+              {error && (
+                <Text
+                  style={styles.errorText}
+                  accessibilityRole="alert"
+                  accessibilityLiveRegion="polite"
+                >
+                  {t(`errors.${error}`)}
+                </Text>
+              )}
+            </View>
 
-        {result && (
-          <View
-            style={styles.resultContainer}
-            onLayout={(e) => {
-              resultY.current = e.nativeEvent.layout.y;
-              if (!scrollPending.current) return;
-              scrollPending.current = false;
-              scrollToResult();
-            }}
-          >
-            <View style={styles.resultTitleRow}>
-              <Text style={styles.resultTitle} accessibilityRole="header">
-                {t('resultTitle')}
-              </Text>
-              <View style={styles.titleActions}>
-                {canSave && (
-                  <TouchableOpacity
-                    style={styles.shareButton}
-                    onPress={saveResultCard}
-                    disabled={isSaving}
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: isSaving, busy: isSaving }}
-                    accessibilityLabel={t('saveA11y')}
-                  >
-                    {isSaving ? (
-                      <ActivityIndicator size="small" color={BRAND_RED} />
-                    ) : (
-                      <Ionicons name="download-outline" size={20} color={BRAND_RED} />
-                    )}
-                  </TouchableOpacity>
-                )}
-                {canShare && (
-                  <TouchableOpacity
-                    style={styles.shareButton}
-                    onPress={shareResultCard}
-                    disabled={isSharing}
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: isSharing, busy: isSharing }}
-                    accessibilityLabel={t('shareA11y')}
-                  >
-                    {isSharing ? (
-                      <ActivityIndicator size="small" color={BRAND_RED} />
-                    ) : (
-                      <Ionicons name="share-social-outline" size={20} color={BRAND_RED} />
-                    )}
-                  </TouchableOpacity>
-                )}
+            <View style={styles.field}>
+              <Text style={styles.label}>{t('vehicleModelLabel')}</Text>
+              <View style={styles.chips} accessibilityRole="radiogroup">
+                {VEHICLES.map((vehicle) => {
+                  const checked = vehicle === selectedVehicle;
+                  return (
+                    <Pressable
+                      key={vehicle}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        { minWidth: chipWidth },
+                        checked && styles.chipChecked,
+                        pressed && styles.pressed,
+                      ]}
+                      android_ripple={{ color: checked ? colors.onBrandDivider : colors.border }}
+                      onPress={() => selectVehicle(vehicle)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked }}
+                    >
+                      <Text style={[styles.label, checked && styles.chipTextChecked]}>
+                        {vehicle}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
-            <View style={styles.resultCard} accessible>
-              <Text style={styles.resultLabel}>{t('totalValueLabel')}</Text>
-              <Text style={styles.resultValue}>
-                {formatCurrency(result.totalValue, appLocale)}
-              </Text>
-              {TARGET_CURRENCY && usdRate != null && (
-                <Text style={styles.resultSubValue}>
-                  {formatApproxConverted(result.totalValue, usdRate, TARGET_CURRENCY, appLocale)}
-                </Text>
-              )}
-            </View>
-            <View style={styles.resultCard} accessible>
-              <Text style={styles.resultLabel}>{t('selectedModelLabel')}</Text>
-              <Text style={styles.resultValue}>{result.selectedModel}</Text>
-            </View>
-            <View style={[styles.resultCard, styles.mainResultCard]} accessible>
-              <Text style={[styles.resultLabel, styles.mainResultLabel]}>
-                {t('carsCountLabel')}
-              </Text>
-              <Text style={styles.mainResultValue}>
-                {t('carsCount', { n: formatDecimal(result.numberOfCars, appLocale, 2) })}
-              </Text>
-            </View>
 
-            <View style={styles.resultCard} accessible>
-              <Text style={styles.resultLabel}>
-                {t('nextTargetLabel', { count: result.shortfall.targetCars })}
-              </Text>
-              <Text style={styles.resultValue}>
-                {t('shortfall', {
-                  shares: formatDecimal(result.shortfall.neededShares, appLocale, 1),
-                  value: formatCurrency(result.shortfall.neededValue, appLocale),
+            <View style={styles.field}>
+              <Text style={styles.label}>{t('trimLabel')}</Text>
+              <View accessibilityRole="radiogroup">
+                {TESLA_VEHICLES[selectedVehicle].map(({ label, value }) => {
+                  const checked = value === selectedTrimPrice;
+                  const price = formatUsdWhole(value, appLocale);
+                  return (
+                    <Pressable
+                      key={label}
+                      style={({ pressed }) => [
+                        styles.trim,
+                        checked && styles.trimChecked,
+                        pressed && styles.pressed,
+                      ]}
+                      android_ripple={{ color: colors.border }}
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        setSelectedTrimPrice(value);
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked }}
+                      accessibilityLabel={`${label}, ${price}`}
+                    >
+                      <Ionicons
+                        name={checked ? 'radio-button-on' : 'radio-button-off'}
+                        size={22}
+                        color={checked ? colors.onBrandTint : colors.faint}
+                      />
+                      <View style={styles.trimTexts}>
+                        <Text style={[styles.trimName, checked && styles.trimNameChecked]}>
+                          {label}
+                        </Text>
+                        <Text style={[styles.trimPrice, checked && styles.trimPriceChecked]}>
+                          {price}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
                 })}
-              </Text>
-              {TARGET_CURRENCY && usdRate != null && (
-                <Text style={styles.resultSubValue}>
-                  {formatApproxConverted(
-                    result.shortfall.neededValue,
-                    usdRate,
-                    TARGET_CURRENCY,
-                    appLocale
-                  )}
+              </View>
+            </View>
+          </View>
+
+          {result && (
+            <View
+              style={styles.card}
+              accessible
+              accessibilityRole="progressbar"
+              accessibilityLabel={[nextTargetText, shortfallText, shortfallConverted]
+                .filter(Boolean)
+                .join(', ')}
+              accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
+            >
+              <View style={styles.targetRow}>
+                <Text style={[styles.label, styles.targetLabel]}>{nextTargetText}</Text>
+                <Text style={styles.targetPercent}>
+                  {new Intl.NumberFormat(appLocale, {
+                    style: 'percent',
+                    maximumFractionDigits: 0,
+                  }).format(progress)}
                 </Text>
+              </View>
+              <View style={styles.progressTrack}>
+                <Animated.View
+                  style={[
+                    styles.progressFill,
+                    {
+                      width: `${progress * 100}%`,
+                      transitionProperty: 'width',
+                      // CSS 전환은 시스템의 동작 줄이기 설정을 스스로 따르지 않는다
+                      transitionDuration: reduceMotion ? 0 : motion.base,
+                      transitionTimingFunction: EASE_OUT,
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={styles.shortfall}>{shortfallText}</Text>
+              {shortfallConverted && (
+                <Text style={styles.shortfallConverted}>{shortfallConverted}</Text>
               )}
             </View>
+          )}
 
-            <View style={styles.chartContainer}>
-              <Text style={styles.chartTitle}>{t('chartTitle')}</Text>
+          {result && (
+            <View style={styles.card}>
+              <Text style={styles.chartTitle} accessibilityRole="header">
+                {t('chartTitle')}
+              </Text>
               <Text style={styles.chartSubtitle}>
                 {t('chartSubtitle', { model: result.selectedModel })}
               </Text>
               <View style={styles.periodTabs} accessibilityRole="tablist">
-                {CHART_PERIODS.map((period) => (
-                  <TouchableOpacity
-                    key={period}
-                    style={styles.periodTabTouch}
-                    onPress={() => changeChartPeriod(period)}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: chartPeriod === period }}
-                    accessibilityLabel={t(`periodA11y.${period}`)}
-                  >
-                    <View
-                      style={[
-                        styles.periodTab,
-                        chartPeriod === period && styles.periodTabActive,
-                      ]}
+                {CHART_PERIODS.map((period) => {
+                  const selected = chartPeriod === period;
+                  return (
+                    <Pressable
+                      key={period}
+                      style={({ pressed }) => [styles.periodTab, pressed && styles.pressed]}
+                      // 안쪽 알약에 가려지지 않게 물결을 내용 위에 그린다
+                      android_ripple={{
+                        color: selected ? colors.onBrandDivider : colors.border,
+                        foreground: true,
+                      }}
+                      onPress={() => setChartPeriod(period)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={t(`periodA11y.${period}`)}
                     >
-                      <Text
-                        style={[
-                          styles.periodTabText,
-                          chartPeriod === period && styles.periodTabTextActive,
-                        ]}
-                      >
-                        {period}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
+                      <View style={[styles.periodPill, selected && styles.periodPillSelected]}>
+                        <Text style={[styles.periodText, selected && styles.periodTextSelected]}>
+                          {period}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
               </View>
-              {isLoadingHistory && (
-                <View style={styles.chartLoading}>
-                  <ActivityIndicator size="small" color={BRAND_RED} />
-                  <Text style={styles.chartLoadingText}>{t('chartLoading')}</Text>
-                </View>
-              )}
-              {!isLoadingHistory && historyData && historyData.values.length > 1 && (
-                <>
+              {historyData ? (
+                <View
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel={[
+                    t('chartLegend'),
+                    t(`periodA11y.${chartPeriod}`),
+                    [Math.min(...historyData.values), Math.max(...historyData.values)]
+                      .map((n) => t('carsCount', { n: formatDecimal(n, appLocale, 2) }))
+                      .join(' - '),
+                  ].join(', ')}
+                >
                   <ThemedLineChart
                     labels={historyData.labels}
                     values={historyData.values}
-                    width={width - 80}
+                    width={cardInnerWidth}
+                    height={CHART_HEIGHT}
                     yAxisSuffix={t('chartYAxisSuffix')}
                     locale={appLocale}
-                    brandColor={BRAND_RED}
+                    brandColor={colors.brand}
                     colors={colors}
-                    style={styles.chart}
+                    hideVerticalLines
+                    hideDots={historyData.values.length > MAX_CHART_DOTS}
                   />
-                  <View style={styles.chartLegend}>
-                    <View style={styles.legendDot} />
-                    <Text style={styles.legendText}>{t('chartLegend')}</Text>
-                  </View>
-                </>
+                </View>
+              ) : (
+                <View style={styles.chartPlaceholder}>
+                  {needsHistory && <ActivityIndicator size="small" color={colors.brand} />}
+                  <Text style={styles.chartStatusText}>
+                    {t(needsHistory ? 'chartLoading' : 'chartError')}
+                  </Text>
+                </View>
               )}
-              {!isLoadingHistory && !historyData && (
-                <Text style={styles.chartErrorText}>{t('chartError')}</Text>
-              )}
+              <View style={styles.chartLegend}>
+                <View style={styles.legendDot} />
+                <Text style={styles.legendText}>{t('chartLegend')}</Text>
+              </View>
             </View>
+          )}
+
+          <View style={styles.footerLinks}>
+            {privacyOptionsRequired && (
+              <Pressable
+                style={({ pressed }) => [styles.footerLink, pressed && styles.pressed]}
+                android_ripple={{ color: colors.border }}
+                onPress={() => {
+                  void showPrivacyOptions();
+                }}
+                accessibilityRole="button"
+              >
+                <Text style={styles.footerLinkText}>{t('privacyOptions')}</Text>
+              </Pressable>
+            )}
+            <Pressable
+              style={({ pressed }) => [styles.footerLink, pressed && styles.pressed]}
+              android_ripple={{ color: colors.border }}
+              onPress={() => {
+                void Linking.openURL(PRIVACY_POLICY_URL);
+              }}
+              accessibilityRole="link"
+            >
+              <Text style={styles.footerLinkText}>{t('privacyPolicy')}</Text>
+            </Pressable>
           </View>
-        )}
+        </View>
       </ScrollView>
       {result && (
-        <View style={styles.shareCardOffscreen} pointerEvents="none">
+        <View
+          style={styles.shareCardOffscreen}
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+        >
           <ShareCard
             ref={shareCardRef}
             headline={t('shareHeadline', { count: result.stockCountNum })}
-            carsText={t('carsCount', { n: formatDecimal(result.numberOfCars, appLocale, 2) })}
+            carsText={carsText}
             model={result.selectedModel}
-            vehicle={result.vehicle}
+            vehicle={selectedVehicle}
             totalValueLabel={t('totalValueLabel')}
             totalValueText={formatCurrency(result.totalValue, appLocale)}
-            nextTargetText={t('nextTargetLabel', { count: result.shortfall.targetCars })}
-            shortfallText={t('shortfall', {
-              shares: formatDecimal(result.shortfall.neededShares, appLocale, 1),
-              value: formatCurrency(result.shortfall.neededValue, appLocale),
-            })}
+            nextTargetText={nextTargetText}
+            shortfallText={shortfallText}
             asOfText={t('asOf', { time: lastUpdated })}
           />
         </View>
       )}
-      <View style={styles.footerLinks}>
-        {privacyOptionsRequired && (
-          <TouchableOpacity
-            style={styles.privacyOptionsButton}
-            onPress={() => {
-              void showPrivacyOptions();
-            }}
-            accessibilityRole="button"
-          >
-            <Text style={styles.privacyOptionsText}>{t('privacyOptions')}</Text>
-          </TouchableOpacity>
-        )}
-        <TouchableOpacity
-          style={styles.privacyOptionsButton}
-          onPress={() => {
-            void Linking.openURL(PRIVACY_POLICY_URL);
-          }}
-          accessibilityRole="link"
-        >
-          <Text style={styles.privacyOptionsText}>{t('privacyPolicy')}</Text>
-        </TouchableOpacity>
-      </View>
       <AdBanner productionUnitId={BANNER_AD_UNIT_ID} enabled={shouldRequestAds(adsConsent)} />
     </SafeAreaView>
   );
 }
 
-const makeStyles = (colors: ThemeColors, isDark: boolean) =>
+const makeStyles = (colors: AppColors) =>
   StyleSheet.create({
     container: {
       flex: 1,
@@ -779,314 +839,230 @@ const makeStyles = (colors: ThemeColors, isDark: boolean) =>
       flex: 1,
     },
     scrollContent: {
-      padding: 20,
-    },
-    header: {
-      alignItems: 'center',
-      marginBottom: 30,
-      marginTop: 20,
-    },
-    title: {
-      fontSize: 32,
-      fontWeight: 'bold',
-      color: BRAND_RED,
-      marginBottom: 8,
-    },
-    subtitle: {
-      fontSize: 16,
-      color: colors.subtext,
-      textAlign: 'center',
-    },
-    priceInfoContainer: {
-      backgroundColor: colors.card,
-      padding: 16,
-      borderRadius: 12,
-      marginBottom: 24,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
-      shadowRadius: 4,
-      elevation: 3,
-    },
-    priceInfoRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
       width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
     },
-    priceInfoTexts: {
-      flex: 1,
-      marginRight: 12,
-    },
-    priceInfoText: {
-      fontSize: 18,
-      fontWeight: '600',
-      color: colors.text,
-      marginBottom: 4,
-    },
-    priceInfoSubtext: {
-      fontSize: 12,
-      color: colors.faint,
-    },
-    refreshButton: {
-      backgroundColor: colors.buttonBg,
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      justifyContent: 'center',
+    // 위에 고정되므로 아래로 지나가는 본문이 비치지 않게 배경을 칠한다
+    header: {
+      minHeight: 56,
+      flexDirection: 'row',
       alignItems: 'center',
-      borderWidth: 1,
-      borderColor: colors.border,
+      justifyContent: 'space-between',
+      gap: spacing.md,
+      paddingHorizontal: spacing.lg,
+      backgroundColor: colors.background,
+    },
+    title: { ...type.title, color: colors.brand },
+    summaryPill: {
+      minHeight: 32,
+      flexShrink: 1,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.full,
+      backgroundColor: colors.brandSurface,
+    },
+    summaryText: { ...type.label, ...tabular, color: colors.onBrand },
+    body: {
+      gap: spacing.lg,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.xs,
+    },
+    pressed: { opacity: 0.75 },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: radius.lg,
+      padding: spacing.lg,
+    },
+    inputCard: { gap: spacing.xl },
+    divider: { height: 1, backgroundColor: colors.border },
+    field: { gap: spacing.sm },
+    label: { ...type.label, color: colors.text },
+    priceRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    priceTexts: { flex: 1 },
+    priceLabel: { ...type.caption, color: colors.subtext },
+    price: { ...type.headline, ...tabular, fontWeight: '700', color: colors.text },
+    asOf: { ...type.micro, color: colors.faint },
+    refreshButton: {
+      width: TOUCH_TARGET,
+      height: TOUCH_TARGET,
+      borderRadius: radius.full,
+      overflow: 'hidden',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.buttonBg,
     },
     fallbackBanner: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      backgroundColor: colors.bannerBg,
-      borderRadius: 8,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-      marginTop: 12,
+      gap: spacing.sm,
+      marginTop: spacing.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.sm,
+      // 선택된 트림(brandTint)과 구분되도록 중립색을 쓰고 아이콘만 브랜드 색으로 둔다
+      backgroundColor: colors.buttonBg,
     },
-    fallbackBannerText: {
-      flex: 1,
-      fontSize: 12,
-      color: colors.subtext,
-    },
-    inputContainer: {
-      marginBottom: 20,
-    },
-    label: {
-      fontSize: 16,
-      fontWeight: '600',
-      marginBottom: 8,
-      color: colors.text,
-    },
+    fallbackBannerText: { ...type.caption, flex: 1, color: colors.text },
     input: {
-      backgroundColor: colors.card,
-      minHeight: 50,
-      borderColor: colors.border,
+      ...type.input,
+      minHeight: 56,
+      borderRadius: radius.md,
+      // 테두리 + 안쪽 여백의 합을 inputActive와 같게 둬, 굵기가 바뀌어도 글자가 밀리지 않는다
       borderWidth: 1,
-      borderRadius: 8,
-      paddingHorizontal: 16,
-      fontSize: 16,
+      paddingHorizontal: spacing.lg + 1,
+      paddingVertical: spacing.sm + 1,
+      borderColor: colors.faint,
+      // web 기본 포커스 외곽선이 테두리 색을 덮는다
+      outlineColor: 'transparent',
+      backgroundColor: colors.buttonBg,
       color: colors.text,
     },
-    inputError: {
-      borderColor: BRAND_RED,
+    // 예시 문구가 채워진 값처럼 보이지 않게 한다
+    inputEmpty: { fontWeight: '400' },
+    inputActive: {
+      borderWidth: 2,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.sm,
+      borderColor: colors.brand,
     },
-    errorText: {
-      // BRAND_RED는 양쪽 테마 배경 위에서 모두 4.5:1에 못 미친다
-      color: isDark ? '#FF6B70' : '#C4161C',
-      fontSize: 13,
-      marginTop: 4,
-      marginLeft: 4,
+    inputError: { borderColor: colors.error },
+    errorText: { ...type.caption, color: colors.error },
+    chips: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
     },
-    pickerContainer: {
-      backgroundColor: colors.card,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
+    chip: {
+      // 폭은 3열에 맞춘 minWidth로 준다. 글꼴을 키우면 글자에 맞춰 넓어지며 줄이 바뀐다
+      minHeight: TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: spacing.xs,
+      borderRadius: radius.full,
+      overflow: 'hidden',
+      backgroundColor: colors.buttonBg,
+    },
+    chipChecked: { backgroundColor: colors.brandSurface },
+    chipTextChecked: { color: colors.onBrand },
+    trim: {
+      minHeight: 52,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.xs,
+      borderRadius: radius.md,
       overflow: 'hidden',
     },
-    picker: {
-      height: 56,
-      color: colors.text,
-      backgroundColor: 'transparent',
-    },
-    calculateButton: {
-      backgroundColor: BRAND_RED,
-      paddingVertical: 16,
-      borderRadius: 8,
-      alignItems: 'center',
-      marginTop: 10,
-      shadowColor: BRAND_RED,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.3,
-      shadowRadius: 8,
-      elevation: 5,
-    },
-    calculateButtonText: {
-      color: '#fff',
-      fontSize: 18,
-      fontWeight: 'bold',
-    },
-    resultContainer: {
-      marginTop: 30,
-    },
-    resultTitleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: 16,
-    },
-    resultTitle: {
+    trimChecked: { backgroundColor: colors.brandTint },
+    // 글꼴을 크게 키우면 가격이 이름 아래로 내려간다
+    trimTexts: {
       flex: 1,
-      fontSize: 24,
-      fontWeight: 'bold',
-      color: colors.text,
-      textAlign: 'left',
-    },
-    titleActions: {
-      marginLeft: 8,
       flexDirection: 'row',
-      gap: 8,
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      columnGap: spacing.sm,
     },
-    shareButton: {
+    trimName: { ...type.body, flexShrink: 1, color: colors.text },
+    trimNameChecked: { fontWeight: '600', color: colors.onBrandTint },
+    trimPrice: { ...type.body, ...tabular, color: colors.subtext },
+    trimPriceChecked: { color: colors.onBrandTint },
+    targetRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: spacing.md,
+    },
+    targetLabel: { flex: 1 },
+    targetPercent: { ...type.label, ...tabular, color: colors.brandText },
+    progressTrack: {
+      height: 8,
+      marginVertical: spacing.md,
+      borderRadius: radius.full,
+      overflow: 'hidden',
       backgroundColor: colors.buttonBg,
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      justifyContent: 'center',
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: colors.border,
     },
+    progressFill: {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      bottom: 0,
+      borderRadius: radius.full,
+      backgroundColor: colors.brand,
+    },
+    shortfall: { ...type.body, ...tabular, fontWeight: '600', color: colors.text },
+    shortfallConverted: { ...type.caption, ...tabular, color: colors.faint },
+    chartTitle: { ...type.headline, color: colors.text },
+    chartSubtitle: { ...type.caption, color: colors.faint },
+    periodTabs: {
+      flexDirection: 'row',
+      marginVertical: spacing.md,
+      paddingHorizontal: spacing.xs,
+      borderRadius: radius.full,
+      backgroundColor: colors.buttonBg,
+    },
+    periodTab: {
+      flex: 1,
+      minHeight: TOUCH_TARGET,
+      paddingVertical: spacing.xs,
+      borderRadius: radius.full,
+      overflow: 'hidden',
+    },
+    periodPill: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.full,
+    },
+    periodPillSelected: { backgroundColor: colors.brandSurface },
+    periodText: { ...type.label, color: colors.subtext },
+    periodTextSelected: { color: colors.onBrand },
+    chartPlaceholder: {
+      // 차트와 높이를 맞춰 로딩이 끝날 때 아래 내용이 밀리지 않게 한다
+      minHeight: CHART_HEIGHT,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+    },
+    chartStatusText: { ...type.label, fontWeight: '400', color: colors.faint },
+    chartLegend: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginTop: spacing.sm,
+    },
+    legendDot: {
+      width: 10,
+      height: 10,
+      borderRadius: radius.full,
+      backgroundColor: colors.brand,
+    },
+    legendText: { ...type.micro, flexShrink: 1, color: colors.subtext },
     shareCardOffscreen: {
       position: 'absolute',
       top: 0,
       left: -9999,
     },
-    resultCard: {
-      backgroundColor: colors.card,
-      padding: 20,
-      borderRadius: 12,
-      marginBottom: 12,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
-      shadowRadius: 4,
-      elevation: 3,
-    },
-    mainResultCard: {
-      backgroundColor: BRAND_RED,
-    },
-    resultLabel: {
-      fontSize: 14,
-      color: colors.subtext,
-      marginBottom: 4,
-    },
-    resultValue: {
-      fontSize: 18,
-      fontWeight: '600',
-      color: colors.text,
-    },
-    resultSubValue: {
-      fontSize: 13,
-      color: colors.faint,
-      marginTop: 4,
-    },
-    periodTabs: {
-      flexDirection: 'row',
-      gap: 8,
-      marginBottom: 3,
-    },
-    periodTabTouch: {
-      minWidth: 48,
-      minHeight: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    periodTab: {
-      paddingHorizontal: 14,
-      paddingVertical: 6,
-      borderRadius: 16,
-      backgroundColor: colors.buttonBg,
-    },
-    periodTabActive: {
-      backgroundColor: BRAND_RED,
-    },
-    periodTabText: {
-      fontSize: 13,
-      fontWeight: '600',
-      color: colors.subtext,
-    },
-    periodTabTextActive: {
-      color: '#fff',
-    },
-    mainResultLabel: {
-      fontSize: 14,
-      color: '#fff',
-      marginBottom: 4,
-    },
-    mainResultValue: {
-      fontSize: 28,
-      fontWeight: 'bold',
-      color: '#fff',
-    },
-    chartContainer: {
-      backgroundColor: colors.card,
-      borderRadius: 12,
-      padding: 20,
-      marginTop: 12,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
-      shadowRadius: 4,
-      elevation: 3,
-    },
-    chartTitle: {
-      fontSize: 16,
-      fontWeight: '700',
-      color: colors.text,
-      marginBottom: 4,
-    },
-    chartSubtitle: {
-      fontSize: 12,
-      color: colors.faint,
-      marginBottom: 7,
-    },
-    chart: {
-      borderRadius: 8,
-    },
-    chartLoading: {
-      // 차트(220)+범례(약 25)와 높이를 맞춰, 로딩 중에도 결과 제목까지 스크롤할 수 있게 한다
-      minHeight: 245,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: 40,
-      gap: 8,
-    },
-    chartLoadingText: {
-      fontSize: 14,
-      color: colors.faint,
-    },
-    chartErrorText: {
-      fontSize: 14,
-      color: colors.faint,
-      textAlign: 'center',
-      paddingVertical: 30,
-    },
-    chartLegend: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginTop: 8,
-      gap: 6,
-    },
-    legendDot: {
-      width: 10,
-      height: 10,
-      borderRadius: 5,
-      backgroundColor: BRAND_RED,
-    },
-    legendText: {
-      fontSize: 12,
-      color: colors.subtext,
-    },
     footerLinks: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       justifyContent: 'center',
-      columnGap: 16,
+      columnGap: spacing.sm,
     },
-    privacyOptionsButton: {
-      minHeight: 48,
-      alignItems: 'center',
+    footerLink: {
+      minHeight: TOUCH_TARGET,
       justifyContent: 'center',
-      paddingVertical: 8,
+      paddingHorizontal: spacing.sm,
+      borderRadius: radius.sm,
+      overflow: 'hidden',
     },
-    privacyOptionsText: {
-      fontSize: 12,
+    footerLinkText: {
+      ...type.micro,
       color: colors.faint,
       textDecorationLine: 'underline',
     },

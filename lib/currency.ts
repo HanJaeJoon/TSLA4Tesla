@@ -33,3 +33,12 @@ export function formatApproxConverted(
   }).format(usd * usdRate);
   return `≈ ${converted}`;
 }
+
+// 차량 가격은 전부 정수 달러라 소수 자리를 붙이지 않는다.
+export function formatUsdWhole(amount: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  }).format(amount);
+}

@@ -1,4 +1,4 @@
-import { formatApproxConverted, formatKrwApprox } from '../currency';
+import { formatApproxConverted, formatKrwApprox, formatUsdWhole } from '../currency';
 
 describe('formatApproxConverted', () => {
   it('한국어 + KRW는 기존 만/억 단위 표기를 사용한다', () => {
@@ -43,5 +43,12 @@ describe('formatKrwApprox', () => {
   it('만 단위 반올림이 1억이 되면 억 단위로 표시한다', () => {
     // 71942 * 1390 = 99,999,380 -> 9,999.938만 -> "10,000만 원"이 아니라 "1억 원"
     expect(formatKrwApprox(71942, 1390)).toBe('약 1억 원');
+  });
+});
+
+describe('formatUsdWhole', () => {
+  it('USD 금액을 소수 없이 표기한다', () => {
+    expect(formatUsdWhole(38630, 'en')).toBe('$38,630');
+    expect(formatUsdWhole(38630, 'ko')).toBe('US$38,630');
   });
 });
