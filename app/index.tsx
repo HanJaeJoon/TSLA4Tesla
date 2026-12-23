@@ -456,23 +456,26 @@ export default function HomeScreen() {
         }
       >
         <View style={styles.header}>
-          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={1.3}>
-            TSLA4Tesla
-          </Text>
-          {result && isNumberCovered && (
-            <Animated.View
-              style={styles.summaryPill}
-              entering={FadeIn.duration(motion.fast)}
-              exiting={FadeOut.duration(motion.fast)}
-              // 히어로와 같은 내용이라 화면 낭독기에는 숨긴다
-              importantForAccessibility="no-hide-descendants"
-              accessibilityElementsHidden
-            >
-              <Text style={styles.summaryText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-                {carsText}
-              </Text>
-            </Animated.View>
-          )}
+          {/* 네이티브의 sticky 헤더는 바로 아래 View의 style을 바깥 래퍼로 옮기므로 가로 배치는 한 겹 안에 둔다 */}
+          <View style={styles.headerRow}>
+            <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={1.3}>
+              TSLA4Tesla
+            </Text>
+            {result && isNumberCovered && (
+              <Animated.View
+                style={styles.summaryPill}
+                entering={FadeIn.duration(motion.fast)}
+                exiting={FadeOut.duration(motion.fast)}
+                // 히어로와 같은 내용이라 화면 낭독기에는 숨긴다
+                importantForAccessibility="no-hide-descendants"
+                accessibilityElementsHidden
+              >
+                <Text style={styles.summaryText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                  {carsText}
+                </Text>
+              </Animated.View>
+            )}
+          </View>
         </View>
 
         <View style={styles.body}>
@@ -734,7 +737,11 @@ export default function HomeScreen() {
                       accessibilityState={{ selected }}
                       accessibilityLabel={t(`periodA11y.${period}`)}
                     >
-                      <View style={[styles.periodPill, selected && styles.periodPillSelected]}>
+                      <View
+                        style={[styles.periodPill, selected && styles.periodPillSelected]}
+                        // 배경 없는 View는 Android에서 생략됐다가 선택될 때 borderRadius 없이 만들어진다
+                        collapsable={false}
+                      >
                         <Text style={[styles.periodText, selected && styles.periodTextSelected]}>
                           {period}
                         </Text>
@@ -848,14 +855,14 @@ const makeStyles = (colors: AppColors) =>
       alignSelf: 'center',
     },
     // 위에 고정되므로 아래로 지나가는 본문이 비치지 않게 배경을 칠한다
-    header: {
+    header: { backgroundColor: colors.background },
+    headerRow: {
       minHeight: 56,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: spacing.md,
       paddingHorizontal: spacing.lg,
-      backgroundColor: colors.background,
     },
     title: { ...type.title, color: colors.brand },
     summaryPill: {
