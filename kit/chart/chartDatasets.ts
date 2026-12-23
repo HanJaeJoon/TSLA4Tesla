@@ -9,12 +9,15 @@ export type ChartSeries = {
   values: number[];
   /** `#RRGGBB` */
   color: string;
+  /** 점선으로 그린다. 색만으로 계열을 구분하지 않게 할 때 쓴다. */
+  dashed?: boolean;
 };
 
 export type ChartDataset = {
   data: number[];
   color: (opacity?: number) => string;
   strokeWidth: number;
+  strokeDashArray?: number[];
 };
 
 export function buildChartDatasets(
@@ -33,6 +36,7 @@ export function buildChartDatasets(
       data: series.values,
       color: (opacity = 1) => hexToRgba(series.color, strokeOpacity(opacity)),
       strokeWidth: 2,
+      strokeDashArray: series.dashed ? [6, 4] : undefined,
     })),
   ];
 }

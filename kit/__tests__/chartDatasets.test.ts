@@ -45,6 +45,14 @@ describe('buildChartDatasets', () => {
     const datasets = buildChartDatasets([1], '#E82127');
     expect(datasets[0].color()).toBe('rgba(232, 33, 39, 1)');
   });
+
+  it('dashed를 준 추가 계열만 점선이다', () => {
+    const datasets = buildChartDatasets([1], '#E82127', [
+      { values: [2], color: '#00AA00', dashed: true },
+      { values: [3], color: '#0000FF' },
+    ]);
+    expect(datasets.map((d) => d.strokeDashArray)).toEqual([undefined, [6, 4], undefined]);
+  });
 });
 
 describe('hexToRgba', () => {
