@@ -80,8 +80,6 @@ const TARGET_CURRENCY = resolveTargetCurrency(deviceCurrencyCode);
 
 const CHART_PERIODS: ChartPeriod[] = ['1M', '6M', '1Y', '5Y'];
 const MAX_CHART_LABELS = 6;
-// 점이 이보다 많으면 서로 붙어 뭉개지므로 선만 그린다
-const MAX_CHART_DOTS = 15;
 const CHART_HEIGHT = 220;
 const FETCH_TIMEOUT_MS = 10000;
 
@@ -192,20 +190,20 @@ export default function HomeScreen() {
   const heroY = useRef(0);
   const numberMiddle = useRef(0);
 
+  const trim =
+    TESLA_VEHICLES[selectedVehicle].find((v) => v.value === selectedTrimPrice)?.label ?? '';
+  const selectedModel = `${selectedVehicle} ${trim}`;
+
   // 결과는 입력과 시세에서 바로 파생한다 (시세가 갱신되면 결과도 따라온다)
   const parsed = useMemo(() => parseStockCount(stockCount, DECIMAL_SEPARATOR), [stockCount]);
   const result = useMemo(() => {
     if (!parsed.ok) return null;
-    const trim =
-      TESLA_VEHICLES[selectedVehicle].find((v) => v.value === selectedTrimPrice)?.label ?? '';
     return {
       ...calculatePurchase(parsed.value, stockPrice, selectedTrimPrice),
-      trim,
-      selectedModel: `${selectedVehicle} ${trim}`,
       stockCountNum: parsed.value,
       shortfall: shortfallToNextCar(parsed.value, stockPrice, selectedTrimPrice),
     };
-  }, [parsed, stockPrice, selectedVehicle, selectedTrimPrice]);
+  }, [parsed, stockPrice, selectedTrimPrice]);
   // "0.5"를 치는 도중의 "0"을 오류로 알리지 않는다. 빈 입력은 완료 키를 눌렀을 때만 알린다.
   const showError = isSubmitted || (stockCount.trim() !== '' && !isInputFocused);
   const error = !parsed.ok && showError ? parsed.error : null;
@@ -450,8 +448,10 @@ export default function HomeScreen() {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={onPullToRefresh}
-            tintColor={colors.brand}
-            colors={[colors.brand]}
+            tintColor={colors.text}
+            colors={[colors.text]}
+            // Android 기본 원은 다크에서도 밝아 text 색 표시가 묻힌다
+            progressBackgroundColor={colors.card}
           />
         }
       >
@@ -484,7 +484,7 @@ export default function HomeScreen() {
                 carsNumber,
                 carsPrefix: CARS_PREFIX,
                 carsSuffix: CARS_SUFFIX,
-                trim: result.trim,
+                trim,
                 totalValueLabel: t('totalValueLabel'),
                 totalValueText: formatCurrency(result.totalValue, appLocale),
                 convertedText: convert(result.totalValue),
@@ -492,6 +492,14 @@ export default function HomeScreen() {
             }
             emptyTitle={t('subtitle')}
             emptyHint={t('emptyHint')}
+            emptyExample={t('emptyExample', {
+              model: selectedModel,
+              shares: formatDecimal(
+                shortfallToNextCar(0, stockPrice, selectedTrimPrice).neededShares,
+                appLocale,
+                1
+              ),
+            })}
             ready={hydrated}
             actions={[
               canSave && {
@@ -516,47 +524,45 @@ export default function HomeScreen() {
             }}
           />
 
-          <View style={[styles.card, styles.inputCard]}>
-            <View>
-              <View style={styles.priceRow}>
-                <View style={styles.priceTexts} accessible>
-                  <Text style={styles.priceLabel}>{t('currentPriceLabel')}</Text>
+          <View>
+            <View style={styles.priceRow}>
+              <View style={styles.priceTexts} accessible>
+                <Text style={styles.priceLabel}>{t('currentPriceLabel')}</Text>
+                <View style={styles.priceLine}>
                   <Text style={styles.price}>{formatCurrency(stockPrice, appLocale)}</Text>
                   <Text style={styles.asOf}>{t('asOf', { time: lastUpdated })}</Text>
                 </View>
-                <Pressable
-                  style={({ pressed }) => [styles.refreshButton, pressed && styles.pressed]}
-                  android_ripple={{ color: colors.border }}
-                  onPress={() => {
-                    discardFallbackHistory();
-                    fetchStockPrice(true);
-                  }}
-                  disabled={isLoadingPrice}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: isLoadingPrice, busy: isLoadingPrice }}
-                  accessibilityLabel={t('refreshA11y')}
-                >
-                  {isLoadingPrice ? (
-                    <ActivityIndicator size="small" color={colors.brand} />
-                  ) : (
-                    <Ionicons name="refresh" size={22} color={colors.brand} />
-                  )}
-                </Pressable>
               </View>
-              {(priceStatus === 'snapshot' || priceStatus === 'stale') && (
-                <View style={styles.fallbackBanner} accessible>
-                  <Ionicons name="information-circle-outline" size={16} color={colors.brandText} />
-                  <Text style={styles.fallbackBannerText}>
-                    {priceStatus === 'snapshot'
-                      ? t('fallbackSnapshot', { time: SNAPSHOT.updatedAt })
-                      : t('fallbackStale', { time: lastUpdated })}
-                  </Text>
-                </View>
-              )}
+              <Pressable
+                style={({ pressed }) => [styles.refreshButton, pressed && styles.pressed]}
+                android_ripple={{ color: colors.border }}
+                onPress={() => {
+                  discardFallbackHistory();
+                  fetchStockPrice(true);
+                }}
+                disabled={isLoadingPrice}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isLoadingPrice, busy: isLoadingPrice }}
+                accessibilityLabel={t('refreshA11y')}
+              >
+                {isLoadingPrice ? (
+                  <ActivityIndicator size="small" color={colors.text} />
+                ) : (
+                  <Ionicons name="refresh" size={22} color={colors.text} />
+                )}
+              </Pressable>
             </View>
+            {(priceStatus === 'snapshot' || priceStatus === 'stale') && (
+              <View style={styles.fallbackBanner} accessible>
+                <Ionicons name="information-circle-outline" size={16} color={colors.subtext} />
+                <Text style={styles.fallbackBannerText}>
+                  {t(priceStatus === 'snapshot' ? 'fallbackSnapshot' : 'fallbackStale')}
+                </Text>
+              </View>
+            )}
+          </View>
 
-            <View style={styles.divider} />
-
+          <View style={[styles.card, styles.inputCard]}>
             <View style={styles.field}>
               <Text style={styles.label}>{t('stockCountLabel')}</Text>
               <TextInput
@@ -606,7 +612,7 @@ export default function HomeScreen() {
                         checked && styles.chipChecked,
                         pressed && styles.pressed,
                       ]}
-                      android_ripple={{ color: checked ? colors.onBrandDivider : colors.border }}
+                      android_ripple={{ color: checked ? colors.subtext : colors.border }}
                       onPress={() => selectVehicle(vehicle)}
                       accessibilityRole="radio"
                       accessibilityState={{ checked }}
@@ -646,7 +652,7 @@ export default function HomeScreen() {
                       <Ionicons
                         name={checked ? 'radio-button-on' : 'radio-button-off'}
                         size={22}
-                        color={checked ? colors.onBrandTint : colors.faint}
+                        color={checked ? colors.text : colors.faint}
                       />
                       <View style={styles.trimTexts}>
                         <Text style={[styles.trimName, checked && styles.trimNameChecked]}>
@@ -709,7 +715,7 @@ export default function HomeScreen() {
                 {t('chartTitle')}
               </Text>
               <Text style={styles.chartSubtitle}>
-                {t('chartSubtitle', { model: result.selectedModel })}
+                {t('chartSubtitle', { model: selectedModel })}
               </Text>
               <View style={styles.periodTabs} accessibilityRole="tablist">
                 {CHART_PERIODS.map((period) => {
@@ -720,7 +726,7 @@ export default function HomeScreen() {
                       style={({ pressed }) => [styles.periodTab, pressed && styles.pressed]}
                       // 안쪽 알약에 가려지지 않게 물결을 내용 위에 그린다
                       android_ripple={{
-                        color: selected ? colors.onBrandDivider : colors.border,
+                        color: selected ? colors.subtext : colors.border,
                         foreground: true,
                       }}
                       onPress={() => setChartPeriod(period)}
@@ -759,21 +765,19 @@ export default function HomeScreen() {
                     brandColor={colors.brand}
                     colors={colors}
                     hideVerticalLines
-                    hideDots={historyData.values.length > MAX_CHART_DOTS}
+                    hideDots
+                    // 곡선 보간은 실제 종가 사이에 없는 값을 그린다
+                    straight
                   />
                 </View>
               ) : (
                 <View style={styles.chartPlaceholder}>
-                  {needsHistory && <ActivityIndicator size="small" color={colors.brand} />}
+                  {needsHistory && <ActivityIndicator size="small" color={colors.subtext} />}
                   <Text style={styles.chartStatusText}>
                     {t(needsHistory ? 'chartLoading' : 'chartError')}
                   </Text>
                 </View>
               )}
-              <View style={styles.chartLegend}>
-                <View style={styles.legendDot} />
-                <Text style={styles.legendText}>{t('chartLegend')}</Text>
-              </View>
             </View>
           )}
 
@@ -814,7 +818,7 @@ export default function HomeScreen() {
             ref={shareCardRef}
             headline={t('shareHeadline', { count: result.stockCountNum })}
             carsText={carsText}
-            model={result.selectedModel}
+            model={selectedModel}
             vehicle={selectedVehicle}
             totalValueLabel={t('totalValueLabel')}
             totalValueText={formatCurrency(result.totalValue, appLocale)}
@@ -875,16 +879,23 @@ const makeStyles = (colors: AppColors) =>
       padding: spacing.lg,
     },
     inputCard: { gap: spacing.xl },
-    divider: { height: 1, backgroundColor: colors.border },
     field: { gap: spacing.sm },
     label: { ...type.label, color: colors.text },
     priceRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
+      // 카드 안 내용과 왼쪽 끝을 맞춘다
+      paddingHorizontal: spacing.lg,
     },
     priceTexts: { flex: 1 },
     priceLabel: { ...type.caption, color: colors.subtext },
+    priceLine: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'baseline',
+      columnGap: spacing.sm,
+    },
     price: { ...type.headline, ...tabular, fontWeight: '700', color: colors.text },
     asOf: { ...type.micro, color: colors.faint },
     refreshButton: {
@@ -894,20 +905,16 @@ const makeStyles = (colors: AppColors) =>
       overflow: 'hidden',
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.buttonBg,
+      backgroundColor: colors.card,
     },
     fallbackBanner: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      marginTop: spacing.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderRadius: radius.sm,
-      // 선택된 트림(brandTint)과 구분되도록 중립색을 쓰고 아이콘만 브랜드 색으로 둔다
-      backgroundColor: colors.buttonBg,
+      marginTop: spacing.xs,
+      paddingHorizontal: spacing.lg,
     },
-    fallbackBannerText: { ...type.caption, flex: 1, color: colors.text },
+    fallbackBannerText: { ...type.caption, flex: 1, color: colors.subtext },
     input: {
       ...type.input,
       minHeight: 56,
@@ -928,7 +935,7 @@ const makeStyles = (colors: AppColors) =>
       borderWidth: 2,
       paddingHorizontal: spacing.lg,
       paddingVertical: spacing.sm,
-      borderColor: colors.brand,
+      borderColor: colors.text,
     },
     inputError: { borderColor: colors.error },
     errorText: { ...type.caption, color: colors.error },
@@ -938,6 +945,8 @@ const makeStyles = (colors: AppColors) =>
       gap: spacing.sm,
     },
     chip: {
+      // 두 줄 다 오른쪽 끝이 맞도록 남는 폭을 나눠 갖는다
+      flexGrow: 1,
       // 폭은 3열에 맞춘 minWidth로 준다. 글꼴을 키우면 글자에 맞춰 넓어지며 줄이 바뀐다
       minHeight: TOUCH_TARGET,
       alignItems: 'center',
@@ -947,8 +956,8 @@ const makeStyles = (colors: AppColors) =>
       overflow: 'hidden',
       backgroundColor: colors.buttonBg,
     },
-    chipChecked: { backgroundColor: colors.brandSurface },
-    chipTextChecked: { color: colors.onBrand },
+    chipChecked: { backgroundColor: colors.selected },
+    chipTextChecked: { color: colors.onSelected },
     trim: {
       minHeight: 52,
       flexDirection: 'row',
@@ -959,7 +968,7 @@ const makeStyles = (colors: AppColors) =>
       borderRadius: radius.md,
       overflow: 'hidden',
     },
-    trimChecked: { backgroundColor: colors.brandTint },
+    trimChecked: { backgroundColor: colors.buttonBg },
     // 글꼴을 크게 키우면 가격이 이름 아래로 내려간다
     trimTexts: {
       flex: 1,
@@ -969,9 +978,9 @@ const makeStyles = (colors: AppColors) =>
       columnGap: spacing.sm,
     },
     trimName: { ...type.body, flexShrink: 1, color: colors.text },
-    trimNameChecked: { fontWeight: '600', color: colors.onBrandTint },
+    trimNameChecked: { fontWeight: '600' },
     trimPrice: { ...type.body, ...tabular, color: colors.subtext },
-    trimPriceChecked: { color: colors.onBrandTint },
+    trimPriceChecked: { color: colors.text },
     targetRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
@@ -1018,9 +1027,9 @@ const makeStyles = (colors: AppColors) =>
       justifyContent: 'center',
       borderRadius: radius.full,
     },
-    periodPillSelected: { backgroundColor: colors.brandSurface },
+    periodPillSelected: { backgroundColor: colors.selected },
     periodText: { ...type.label, color: colors.subtext },
-    periodTextSelected: { color: colors.onBrand },
+    periodTextSelected: { color: colors.onSelected },
     chartPlaceholder: {
       // 차트와 높이를 맞춰 로딩이 끝날 때 아래 내용이 밀리지 않게 한다
       minHeight: CHART_HEIGHT,
@@ -1030,19 +1039,6 @@ const makeStyles = (colors: AppColors) =>
       gap: spacing.sm,
     },
     chartStatusText: { ...type.label, fontWeight: '400', color: colors.faint },
-    chartLegend: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      marginTop: spacing.sm,
-    },
-    legendDot: {
-      width: 10,
-      height: 10,
-      borderRadius: radius.full,
-      backgroundColor: colors.brand,
-    },
-    legendText: { ...type.micro, flexShrink: 1, color: colors.subtext },
     shareCardOffscreen: {
       position: 'absolute',
       top: 0,

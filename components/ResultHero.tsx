@@ -23,7 +23,8 @@ import {
 } from '../lib/theme';
 
 const SILHOUETTE_WIDTH = 104;
-const EMPTY_SILHOUETTE_MAX_WIDTH = 280;
+// 폭 360에서 제목 두 줄, 안내, 예시 줄과 함께 카드 최소 높이(284) 안에 들어가는 크기
+const EMPTY_SILHOUETTE_MAX_WIDTH = 240;
 // 입력이 멈춘 뒤 이만큼 지나야 결과를 낭독한다 (키 입력마다 긴 문장이 반복되지 않게)
 const ANNOUNCE_DELAY_MS = 700;
 
@@ -51,6 +52,7 @@ export function ResultHero({
   result,
   emptyTitle,
   emptyHint,
+  emptyExample,
   ready,
   actions,
   onLayout,
@@ -61,6 +63,8 @@ export function ResultHero({
   result: HeroResult | null;
   emptyTitle: string;
   emptyHint: string;
+  /** 고른 차 1대가 몇 주인지 보여주는 문장 */
+  emptyExample: string;
   /** 저장된 입력을 복원하기 전에는 false. 재방문 때 빈 상태가 스쳐 보이지 않게 한다 */
   ready: boolean;
   /** 지원하지 않는 환경의 버튼 자리는 false다 */
@@ -123,6 +127,15 @@ export function ResultHero({
             <View style={styles.emptySilhouette}>
               {silhouette(Math.min(innerWidth, EMPTY_SILHOUETTE_MAX_WIDTH))}
             </View>
+            <Text
+              style={styles.emptyExample}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.5}
+              maxFontSizeMultiplier={1.3}
+            >
+              {emptyExample}
+            </Text>
           </View>
         )}
       </View>
@@ -283,6 +296,7 @@ const makeStyles = (colors: AppColors) =>
       flexGrow: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      paddingTop: spacing.sm,
+      paddingVertical: spacing.sm,
     },
+    emptyExample: { ...type.label, ...tabular, color: colors.onBrand },
   });

@@ -11,8 +11,9 @@ export type AppColors = ThemeColors & {
   onBrandDivider: string;
   /** brandSurface 위 버튼 배경 */
   onBrandOverlay: string;
-  brandTint: string;
-  onBrandTint: string;
+  /** 조작부의 선택 채움. 빨강은 답과 데이터, 오류에만 쓴다 */
+  selected: string;
+  onSelected: string;
   /** 배경/카드 위의 작은 브랜드 색 글씨 */
   brandText: string;
   error: string;
@@ -41,8 +42,8 @@ const COLORS: { light: AppColors; dark: AppColors } = {
     buttonBg: '#EFEFF1',
     chartGrid: '#EFEFF1',
     bannerBg: '#FDECEC',
-    brandTint: '#FDECEC',
-    onBrandTint: '#B4141A',
+    selected: '#18181B',
+    onSelected: '#FFFFFF',
     brandText: '#C4161C',
     error: '#C4161C',
   },
@@ -57,8 +58,8 @@ const COLORS: { light: AppColors; dark: AppColors } = {
     buttonBg: '#26262A',
     chartGrid: '#2A2A2E',
     bannerBg: '#3A1719',
-    brandTint: '#3A1719',
-    onBrandTint: '#FF9A9D',
+    selected: '#F4F4F5',
+    onSelected: '#18181B',
     brandText: '#FF4B51',
     error: '#FF6B70',
   },
