@@ -26,6 +26,31 @@ describe('parseStockCount', () => {
     expect(parseStockCount('100')).toEqual({ ok: true, value: 100 });
     expect(parseStockCount('12.5')).toEqual({ ok: true, value: 12.5 });
   });
+
+  it('소수 구분자가 점이면 쉼표를 자릿수 구분으로 본다', () => {
+    expect(parseStockCount('1,000')).toEqual({ ok: true, value: 1000 });
+    expect(parseStockCount('1,234.5', '.')).toEqual({ ok: true, value: 1234.5 });
+    expect(parseStockCount('1,00,000', '.')).toEqual({ ok: true, value: 100000 });
+  });
+
+  it('소수 구분자가 쉼표면 쉼표를 소수점으로 읽는다', () => {
+    expect(parseStockCount('1,5', ',')).toEqual({ ok: true, value: 1.5 });
+  });
+
+  it('소수 구분자가 쉼표면 쉼표와 함께 있는 점만 자릿수 구분으로 본다', () => {
+    expect(parseStockCount('1.234.567,5', ',')).toEqual({ ok: true, value: 1234567.5 });
+  });
+
+  it('소수 구분자가 쉼표여도 점만 있으면 소수점으로 읽는다 (기존 저장값 유지)', () => {
+    expect(parseStockCount('12.5', ',')).toEqual({ ok: true, value: 12.5 });
+    expect(parseStockCount('12.345', ',')).toEqual({ ok: true, value: 12.345 });
+    expect(parseStockCount('1.000', ',')).toEqual({ ok: true, value: 1 });
+  });
+
+  it('구분자만 있으면 invalid 에러 코드를 반환한다', () => {
+    expect(parseStockCount(',')).toEqual({ ok: false, error: 'invalid' });
+    expect(parseStockCount(',', ',')).toEqual({ ok: false, error: 'invalid' });
+  });
 });
 
 describe('calculatePurchase', () => {

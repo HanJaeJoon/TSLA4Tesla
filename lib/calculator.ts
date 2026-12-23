@@ -5,12 +5,19 @@ export type ParseResult =
   | { ok: true; value: number }
   | { ok: false; error: StockCountError };
 
-export function parseStockCount(input: string): ParseResult {
-  if (!input.trim()) {
+function normalizeSeparators(input: string, decimalSeparator: string): string {
+  if (decimalSeparator !== ',') return input.replace(/,/g, '');
+  // 점만 있으면 소수점으로 둔다. 예전에 "12.345"로 저장한 값이 12345가 되면 안 된다
+  return input.includes(',') ? input.replace(/\./g, '').replace(',', '.') : input;
+}
+
+export function parseStockCount(input: string, decimalSeparator = '.'): ParseResult {
+  const trimmed = input.trim();
+  if (!trimmed) {
     return { ok: false, error: 'empty' };
   }
 
-  const value = Number.parseFloat(input);
+  const value = Number.parseFloat(normalizeSeparators(trimmed, decimalSeparator));
   if (Number.isNaN(value) || value <= 0) {
     return { ok: false, error: 'invalid' };
   }
