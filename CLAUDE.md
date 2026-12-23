@@ -22,6 +22,8 @@ Expo SDK 57 / expo-router / TypeScript strict, AdMob 배너 수익형. Play 프�
 - `components/ResultHero.tsx` - 화면 맨 위 결과 카드(빈 상태 포함)
 - `components/VehicleSilhouette.tsx` - 차량 실루엣. 결과 카드와 공유 카드가 같이 쓴다
 - `components/ShareCard.tsx` - 공유 카드 본문
+- `scripts/make-icons.py` - 앱 아이콘/스플래시/파비콘 생성(Pillow 필요). `assets/images/` 를
+  손으로 고치지 않는다. Model 3 실루엣을 고치면 다시 돌린다
 - `assets/data/market-snapshot.json` - 오프라인 fallback 데이터.
   손으로 고치지 말고 `node scripts/update-market-snapshot.js` 로 갱신한다
   (릴리스 빌드 전에 실행)
