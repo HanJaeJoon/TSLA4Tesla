@@ -14,6 +14,10 @@ export type AppColors = ThemeColors & {
   /** 조작부의 선택 채움. 빨강은 답과 데이터, 오류에만 쓴다 */
   selected: string;
   onSelected: string;
+  /** 눌림 물결. 글자 위에 그리므로 글자를 가리지 않게 반투명으로 둔다 */
+  ripple: string;
+  /** selected 채움 위의 눌림 물결 */
+  rippleOnSelected: string;
   /** 배경/카드 위의 작은 브랜드 색 글씨 */
   brandText: string;
   error: string;
@@ -44,6 +48,8 @@ const COLORS: { light: AppColors; dark: AppColors } = {
     bannerBg: '#FDECEC',
     selected: '#18181B',
     onSelected: '#FFFFFF',
+    ripple: 'rgba(24, 24, 27, 0.12)',
+    rippleOnSelected: 'rgba(255, 255, 255, 0.24)',
     brandText: '#C4161C',
     error: '#C4161C',
   },
@@ -60,6 +66,8 @@ const COLORS: { light: AppColors; dark: AppColors } = {
     bannerBg: '#3A1719',
     selected: '#F4F4F5',
     onSelected: '#18181B',
+    ripple: 'rgba(244, 244, 245, 0.16)',
+    rippleOnSelected: 'rgba(24, 24, 27, 0.16)',
     brandText: '#FF4B51',
     error: '#FF6B70',
   },

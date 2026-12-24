@@ -545,7 +545,7 @@ export default function HomeScreen() {
               <Pressable
                 style={({ pressed }) => [styles.refreshButton, pressed && styles.pressed]}
                 // 배경 물결은 overflow: 'hidden'에 잘리지 않아 둥근 모서리 밖으로 나온다. 내용 위에 그리면 잘린다
-                android_ripple={{ color: colors.border, foreground: true }}
+                android_ripple={{ color: colors.ripple, foreground: true }}
                 onPress={() => {
                   discardFallbackHistory();
                   fetchStockPrice(true);
@@ -623,7 +623,7 @@ export default function HomeScreen() {
                         pressed && styles.pressed,
                       ]}
                       android_ripple={{
-                        color: checked ? colors.subtext : colors.border,
+                        color: checked ? colors.rippleOnSelected : colors.ripple,
                         foreground: true,
                       }}
                       onPress={() => selectVehicle(vehicle)}
@@ -653,7 +653,7 @@ export default function HomeScreen() {
                         checked && styles.trimChecked,
                         pressed && styles.pressed,
                       ]}
-                      android_ripple={{ color: colors.border, foreground: true }}
+                      android_ripple={{ color: colors.ripple, foreground: true }}
                       onPress={() => {
                         Keyboard.dismiss();
                         setSelectedTrimPrice(value);
@@ -739,7 +739,7 @@ export default function HomeScreen() {
                       style={({ pressed }) => [styles.periodTab, pressed && styles.pressed]}
                       // 안쪽 알약에 가려지지 않게 물결을 내용 위에 그린다
                       android_ripple={{
-                        color: selected ? colors.subtext : colors.border,
+                        color: selected ? colors.rippleOnSelected : colors.ripple,
                         foreground: true,
                       }}
                       onPress={() => setChartPeriod(period)}
@@ -802,7 +802,7 @@ export default function HomeScreen() {
             {privacyOptionsRequired && (
               <Pressable
                 style={({ pressed }) => [styles.footerLink, pressed && styles.pressed]}
-                android_ripple={{ color: colors.border, foreground: true }}
+                android_ripple={{ color: colors.ripple, foreground: true }}
                 onPress={() => {
                   void showPrivacyOptions();
                 }}
@@ -813,7 +813,7 @@ export default function HomeScreen() {
             )}
             <Pressable
               style={({ pressed }) => [styles.footerLink, pressed && styles.pressed]}
-              android_ripple={{ color: colors.border, foreground: true }}
+              android_ripple={{ color: colors.ripple, foreground: true }}
               onPress={() => {
                 void Linking.openURL(PRIVACY_POLICY_URL);
               }}
