@@ -22,6 +22,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import {
   parseStockCount,
@@ -288,6 +289,11 @@ export default function HomeScreen() {
       setHydrated(true);
     })();
   }, []);
+
+  // 복원한 값이 그려진 뒤에 스플래시를 걷는다 (app/_layout.tsx에서 붙잡아 둔다)
+  useEffect(() => {
+    if (hydrated) SplashScreen.hide();
+  }, [hydrated]);
 
   // 입력값 변경 시 저장 (복원 완료 전에는 기본값으로 덮어쓰지 않음)
   useEffect(() => {
