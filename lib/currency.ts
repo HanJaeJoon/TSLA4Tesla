@@ -6,7 +6,7 @@ export function formatKrwApprox(usd: number, usdKrwRate: number): string {
   const man = Math.round(krw / 1e4);
   // 만 단위 반올림 결과가 1억(10,000만)에 도달하면 억 단위로 표기
   if (krw >= 1e8 || man >= 10000) {
-    const eok = (krw / 1e8).toFixed(1).replace(/\.0$/, '');
+    const eok = (krw / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 1 });
     return `약 ${eok}억 원`;
   }
   if (krw >= 1e4) {

@@ -11,6 +11,10 @@ describe('formatApproxConverted', () => {
     expect(jpy.startsWith('≈')).toBe(true);
     expect(jpy).toContain('14,000,000');
 
+    // 만/억 묶음 표기를 쓰지 않는 통화는 큰 금액에도 쉼표가 있다
+    expect(formatApproxConverted(1e9, 140, 'JPY', 'ja')).toContain('140,000,000,000');
+    expect(formatApproxConverted(1e9, 7, 'CNY', 'zh')).toContain('7,000,000,000');
+
     const eur = formatApproxConverted(1000, 0.9, 'EUR', 'de');
     expect(eur.startsWith('≈')).toBe(true);
     expect(eur).toContain('900');
@@ -33,6 +37,13 @@ describe('formatKrwApprox', () => {
   it('1억 원 이상이면 억 단위로 표시한다', () => {
     // 100000 * 1390 = 139,000,000 -> 1.4억
     expect(formatKrwApprox(100000, 1390)).toBe('약 1.4억 원');
+  });
+
+  it('억 단위에도 천 단위 쉼표를 넣는다', () => {
+    // 648,640,000,000 -> 6,486.4억
+    expect(formatKrwApprox(463314286, 1400)).toBe('약 6,486.4억 원');
+    // 소수 첫째 자리가 0이면 생략한다
+    expect(formatKrwApprox(1e9, 1400)).toBe('약 14,000억 원');
   });
 
   it('1만 원 미만이면 원 단위로 표시한다', () => {
