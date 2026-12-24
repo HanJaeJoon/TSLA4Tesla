@@ -538,7 +538,8 @@ export default function HomeScreen() {
               </View>
               <Pressable
                 style={({ pressed }) => [styles.refreshButton, pressed && styles.pressed]}
-                android_ripple={{ color: colors.border }}
+                // 배경 물결은 overflow: 'hidden'에 잘리지 않아 둥근 모서리 밖으로 나온다. 내용 위에 그리면 잘린다
+                android_ripple={{ color: colors.border, foreground: true }}
                 onPress={() => {
                   discardFallbackHistory();
                   fetchStockPrice(true);
@@ -615,7 +616,10 @@ export default function HomeScreen() {
                         checked && styles.chipChecked,
                         pressed && styles.pressed,
                       ]}
-                      android_ripple={{ color: checked ? colors.subtext : colors.border }}
+                      android_ripple={{
+                        color: checked ? colors.subtext : colors.border,
+                        foreground: true,
+                      }}
                       onPress={() => selectVehicle(vehicle)}
                       accessibilityRole="radio"
                       accessibilityState={{ checked }}
@@ -643,7 +647,7 @@ export default function HomeScreen() {
                         checked && styles.trimChecked,
                         pressed && styles.pressed,
                       ]}
-                      android_ripple={{ color: colors.border }}
+                      android_ripple={{ color: colors.border, foreground: true }}
                       onPress={() => {
                         Keyboard.dismiss();
                         setSelectedTrimPrice(value);
@@ -792,7 +796,7 @@ export default function HomeScreen() {
             {privacyOptionsRequired && (
               <Pressable
                 style={({ pressed }) => [styles.footerLink, pressed && styles.pressed]}
-                android_ripple={{ color: colors.border }}
+                android_ripple={{ color: colors.border, foreground: true }}
                 onPress={() => {
                   void showPrivacyOptions();
                 }}
@@ -803,7 +807,7 @@ export default function HomeScreen() {
             )}
             <Pressable
               style={({ pressed }) => [styles.footerLink, pressed && styles.pressed]}
-              android_ripple={{ color: colors.border }}
+              android_ripple={{ color: colors.border, foreground: true }}
               onPress={() => {
                 void Linking.openURL(PRIVACY_POLICY_URL);
               }}
