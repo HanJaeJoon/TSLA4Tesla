@@ -43,12 +43,17 @@ overrides:
   # Dependabot 2026-12-20: node-forge low(<= 1.4.3), 1.4.4 는 2026-11-23 출시.
   node-forge: 1.4.4
   'zod@4': 4.6.6
-  # Dependabot 2026-12-20 (TSLA4Tesla canary): cross-spawn critical/high, ws high, terser/semver/glob medium.
-  # 전부 같은 메이저 안의 패치다. ws/semver/glob 은 메이저가 둘씩 공존해 메이저별 선택자로 올린다(glob 7 은 대상 아님).
+  # Dependabot 2026-12-20 (TSLA4Tesla canary): cross-spawn critical/high, ws high, terser/semver medium.
+  # 전부 같은 메이저 안의 패치다. ws/semver는 메이저가 둘씩 공존해 메이저별 선택자로 올린다.
+  # glob 13 override는 2026-12-24에 Expo 빌드 도구가 glob 14로 올라가 대상이 없어져 지웠다(glob 7은 대상 아님).
   cross-spawn: 7.1.1
   'ws@7': 7.5.14
   'ws@8': 8.23.0
   terser: 5.51.3
   'semver@6': 6.3.2
   'semver@7': 7.8.6
-  'glob@13': 13.0.7
+  # Dependabot 2026-12-24: minimatch medium 2건(GHSA-c859-jr93-m5j4 <= 11.0.7, GHSA-g3hv-75wg-m249 < 11.0.1). 10.x에는 수정이 없다.
+  # 10을 요구하는 부모는 @expo/fingerprint와 @typescript-eslint/typescript-estree뿐이고, 둘 다 new Minimatch().match()/minimatch()만 써서
+  # 11에서 지워진 makeRe/regexp/AST와 무관하다. 11.0.14 이상은 출시 10일 미만이라 11.0.13으로 고정.
+  # typescript-estree는 8.73.0부터 ^11.0.1을 쓴다. @expo/fingerprint도 11을 받으면 지울 것. minimatch 3은 대상 아님.
+  'minimatch@10': 11.0.13
